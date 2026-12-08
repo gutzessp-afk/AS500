@@ -12,7 +12,7 @@ class MaterialPrecio extends Model
 
     public $timestamps = false;
 
-    // precio_sin_iva la calcula PostgreSQL (columna generada): nunca se escribe
+    // precio_sin_iva la calcula la base de datos (columna generada): nunca se escribe
     protected $guarded = ['id', 'precio_sin_iva'];
 
     protected function casts(): array

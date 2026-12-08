@@ -8,6 +8,7 @@ use App\Models\Plano;
 use App\Planos\Fuentes\ArchivoPlano;
 use App\Planos\Fuentes\CarpetaOrigen;
 use App\Planos\Fuentes\FuentePlanos;
+use App\Support\Tablero;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -35,6 +36,7 @@ class Sincronizador
             }
             Carpeta::where('origen', $origen)->where('activo', true)
                 ->whereNotIn('archivo_id', $vistas ?: [''])->update(['activo' => false]);
+            Tablero::olvidar();
 
             // 2. Planos
             $existentes = Plano::where('origen', $origen)->get()->keyBy('archivo_id');
@@ -58,6 +60,10 @@ class Sincronizador
 
         Configuracion::updateOrCreate(['clave' => 'planos_ultima_sync'],
             ['valor' => now()->toIso8601String(), 'descripcion' => 'Última sincronización de planos']);
+
+        // Si el despiece automático está prendido, los planos nuevos entran solos a la fila
+        DespieceAutomatico::despertar();
+        Tablero::olvidar();
 
         return ['nuevos' => $nuevos, 'actualizados' => $actualizados, 'retirados' => $retirados,
             'total' => count($todo['archivos']), 'carpetas' => count($todo['carpetas'])];

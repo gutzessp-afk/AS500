@@ -3,13 +3,18 @@
 namespace App\Livewire\Produccion;
 
 use App\Costeo\Dec;
+use App\Matriz\ErrorMatriz;
+use App\Matriz\FlujoMatriz;
 use App\Models\Cliente;
 use App\Models\Despiece;
 use App\Models\Material;
+use App\Models\Matriz;
 use App\Models\Plano as PlanoModelo;
+use App\Models\Proceso;
 use App\Planos\ErrorDespiece;
 use App\Planos\FlujoDespiece;
 use App\Planos\Normalizador;
+use App\Support\Tablero;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Url;
 use Livewire\Component;
@@ -124,14 +129,23 @@ class Plano extends Component
             'material' => $f['material'],
             'piezas' => Dec::d4($f['piezas']),
             'medida' => Dec::d4($f['medida']),
-            'unidad' => match ($f['material']->tipo_calculo) { 'LINEAL' => 'm', 'AREA', 'AREA_KG' => 'm²', default => '' },
+            'unidad' => match ($f['material']->tipo_calculo) {
+                'LINEAL' => 'm', 'AREA', 'AREA_KG' => 'm²', default => ''
+            },
         ], array_values($porMaterial));
+    }
+
+    /** Subensambles con sus piezas y procesos marcados: una sola lectura para el editor y la tabla de procesos. */
+    #[Computed]
+    public function estructura()
+    {
+        return $this->despiece?->subensambles()->with('piezas.procesos')->get() ?? collect();
     }
 
     /** Copia el despiece de la base de datos al arreglo editable. */
     private function cargar(): void
     {
-        unset($this->despiece, $this->versiones, $this->explosion);
+        unset($this->despiece, $this->versiones, $this->explosion, $this->atorado, $this->estructura);
         $d = $this->despiece;
         $this->version = $d?->version;
         $this->estadoVisto = $d?->estado;
@@ -140,7 +154,7 @@ class Plano extends Component
             return;
         }
 
-        foreach ($d->subensambles()->with('piezas')->get() as $s) {
+        foreach ($this->estructura as $s) {
             $this->subs[] = [
                 'nombre' => $s->nombre,
                 'cantidad' => Dec::d4(Dec::de($s->cantidad)),
@@ -200,7 +214,7 @@ class Plano extends Component
      */
     public function refrescar(): void
     {
-        unset($this->despiece);
+        unset($this->despiece, $this->atorado);
         $ahora = $this->despiece?->estado;
         if ($ahora !== $this->estadoVisto) {
             $this->cargar();
@@ -210,13 +224,43 @@ class Plano extends Component
         }
     }
 
+    /**
+     * ¿La lectura está atorada?
+     *   'COLA'     → lleva más de 30 s "En la fila…": nadie la tomó, el proceso de fondo (queue:work) está apagado.
+     *   'DETENIDO' → ya había empezado pero lleva más de 5 min sin avisar nada: el proceso se cayó.
+     *   null       → todo normal (o no se está leyendo).
+     * El lector avisa en cada paso y en cada espera de Groq, así que 5 min de silencio no es normal.
+     */
+    #[Computed]
+    public function atorado(): ?string
+    {
+        $d = $this->despiece;
+        if (! $d || $d->estado !== 'LEYENDO') {
+            return null;
+        }
+        // "En la fila…" es el texto que pone FlujoDespiece::leerConIa al mandar el trabajo a la cola
+        if ($d->progreso === 'En la fila…' && $d->creado_en->lt(now()->subSeconds(30))) {
+            return 'COLA';
+        }
+        if ($d->actualizado_en->lt(now()->subMinutes(5))) {
+            return 'DETENIDO';
+        }
+
+        return null;
+    }
+
     /** ¿Ya hay un despiece con piezas para mostrar en PDF? */
     #[Computed]
     public function despieceListo(): bool
     {
         $d = $this->despiece;
 
-        return $d && in_array($d->estado, ['BORRADOR', 'APROBADO', 'REEMPLAZADO'], true) && $d->piezas()->exists();
+        if (! $d || ! in_array($d->estado, ['BORRADOR', 'APROBADO', 'REEMPLAZADO'], true)) {
+            return false;
+        }
+
+        // Las piezas ya están cargadas en $subs (se leyeron de este despiece): no hace falta otra consulta
+        return collect($this->subs)->contains(fn ($s) => count($s['piezas']) > 0) || $d->piezas()->exists();
     }
 
     /**
@@ -234,7 +278,43 @@ class Plano extends Component
         if ($d?->estado === 'LEYENDO') {
             return; // ya está trabajando
         }
+        // Sin despiece todavía: primero SIN IA (instantáneo y gratis); si el plano no trae tablas, entonces la IA
+        if (! $d && $this->leerSinIa()) {
+            return;
+        }
         $this->leerConIa();
+    }
+
+    /**
+     * Despiece sin IA: copia la revisión aprobada del mismo plano o lee sus tablas y su cuadro de datos.
+     * Devuelve true si encontró algo (y abre el PDF del despiece).
+     */
+    public function leerSinIa(): bool
+    {
+        $this->error = $this->mensaje = null;
+        try {
+            $d = FlujoDespiece::sinIa($this->plano);
+        } catch (\Throwable $e) {
+            $this->error = 'No se pudo leer el plano: '.$e->getMessage();
+            $this->cargar();
+
+            return false;
+        }
+        if (! $d) {
+            $this->error = 'Este plano no trae tablas de partes ni cuadro de datos legibles. Usa "Leer con IA" o captúralo a mano.';
+            $this->cargar();
+
+            return false;
+        }
+        $this->version = $d->version;
+        $this->mensaje = $d->origen === 'COPIA'
+            ? 'Despiece copiado de '.($d->datos['copiado_de'] ?? 'otra revisión').'. Revísalo y apruébalo.'
+            : 'Despiece leído del plano sin IA. Revisa lo marcado en rojo (medidas que solo están dibujadas) y apruébalo.';
+        $this->cargar();
+        unset($this->despieceListo);
+        $this->verDespiece = $this->despieceListo;
+
+        return true;
     }
 
     /** "Volver a generar": lee otra vez el plano con la IA (versión nueva). */
@@ -252,12 +332,17 @@ class Plano extends Component
         $this->corrigiendo = true;
     }
 
-    /** Si la cola se cayó, permite soltar una lectura atorada (más de 20 min). */
+    /**
+     * Suelta una lectura atorada (ver atorado()) para poder volver a intentar.
+     * Si después el proceso de fondo la agarra, ya no hace nada: LeerPlano solo trabaja si sigue en LEYENDO.
+     */
     public function cancelarLectura(): void
     {
         $d = $this->despiece;
-        if ($d && $d->estado === 'LEYENDO' && $d->actualizado_en->lt(now()->subMinutes(20))) {
-            $d->update(['estado' => 'ERROR', 'progreso' => null, 'error' => 'Cancelada a mano (¿estaba corriendo php artisan queue:work?).']);
+        if ($d && $this->atorado !== null) {
+            $d->update(['estado' => 'ERROR', 'progreso' => null, 'error' => $this->atorado === 'COLA'
+                ? 'Cancelada: nadie la tomó porque el proceso de fondo estaba apagado. Prende ./iniciar.sh y dale "Intentar otra vez".'
+                : 'Cancelada: el proceso de fondo se detuvo a medias. Revisa la terminal de ./iniciar.sh y dale "Intentar otra vez".']);
         }
         $this->cargar();
     }
@@ -337,6 +422,32 @@ class Plano extends Component
             'ancho_mm' => '0', 'pintura' => '0', 'pagina' => null, 'notas' => '', 'avisos' => []];
     }
 
+    // ---------------- Matriz corte: procesos por pieza ----------------
+
+    /** Marca o quita una "X" de proceso en una pieza del despiece que se está viendo. */
+    public function marcarProceso(int $piezaId, string $clave, bool $si): void
+    {
+        $this->error = $this->mensaje = null;
+        if (! $this->despiece?->piezas()->whereKey($piezaId)->exists()) {
+            return;
+        }
+        try {
+            FlujoMatriz::marcar($piezaId, $clave, $si);
+        } catch (ErrorMatriz $e) {
+            $this->error = $e->getMessage();
+        }
+        unset($this->estructura);
+    }
+
+    /** Propone procesos a las piezas que no tienen ninguno (por material, medidas y notas). */
+    public function proponerProcesos(): void
+    {
+        $this->error = null;
+        $n = $this->despiece ? FlujoMatriz::proponer($this->despiece->piezas()->with('material')->get()) : 0;
+        $this->mensaje = $n ? "Se propusieron {$n} procesos. Revisa las casillas." : 'Todas las piezas ya tienen procesos.';
+        unset($this->estructura);
+    }
+
     public function render()
     {
         $d = $this->despiece;
@@ -359,6 +470,13 @@ class Plano extends Component
                 : null,
             'mats' => $this->materiales,
             'clientes' => $this->cotizando ? Cliente::where('activo', true)->orderBy('nombre')->get() : collect(),
+            'hayMatriz' => Tablero::hay('matrices_ingenieria'),
+            'matrices' => Tablero::hay('matrices_ingenieria')
+                ? Matriz::where('clave', $this->plano->clave)->where('estado', '<>', 'REEMPLAZADA')->orderByDesc('version')->limit(5)->get(['id', 'version', 'estado'])
+                : collect(),
+            'procesosCatalogo' => Tablero::hay('procesos') ? Proceso::catalogo() : [],
+            // Misma lectura que el editor; la clave del proceso sale del catálogo (en caché), no de otra consulta
+            'procesosPiezas' => $d && Tablero::hay('despiece_pieza_procesos') ? $this->estructura : collect(),
             'conteo' => [
                 'subensambles' => count($this->subs),
                 'piezas' => $piezas->count(),

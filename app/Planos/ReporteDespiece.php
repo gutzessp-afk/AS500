@@ -45,6 +45,8 @@ final class ReporteDespiece
             $veces = Dec::de(self::num($s['cantidad'] ?? '1') ?: '1');
             $metales = count(array_filter($s['piezas'] ?? [], fn ($p) => ($catalogo[$p['material_id'] ?? 0]['categoria'] ?? '') === 'METAL'));
             $piezas = [];
+            $pesoSub = BigDecimal::zero();      // kg de UN subensamble
+            $unidadesSub = BigDecimal::zero();  // piezas en UN subensamble
 
             foreach (array_values($s['piezas'] ?? []) as $pi => $p) {
                 $mat = $catalogo[$p['material_id'] ?? 0] ?? null;
@@ -66,6 +68,23 @@ final class ReporteDespiece
                     ->multipliedBy($largo)->multipliedBy($aProducir), Dec::de(1000000)));
                 $codigo = $prefijo.'-'.str_pad($si + 1, 2, '0', STR_PAD_LEFT).'-'.str_pad($pi + 1, 2, '0', STR_PAD_LEFT);
 
+                // ---- Datos específicos de la pieza (una unidad) ----
+                $tipoMat = $mat['tipo'] ?? '';
+                $areaM2 = Dec::div($largo->multipliedBy($ancho), Dec::de(1000000));                 // m² de una pieza
+                $kgM2 = Dec::de((string) ($mat['kg_m2'] ?? '0'));
+                $pesoUnidad = $tipoMat === 'AREA_KG' && $kgM2->isPositive() ? $areaM2->multipliedBy($kgM2) : null;
+                $pinturaM2 = Dec::div(($perimetro->isZero() ? $caras->multipliedBy($ancho) : $perimetro)->multipliedBy($largo), Dec::de(1000000));
+                $espesor = self::espesor(($p['material_texto'] ?? '').' '.($mat['descripcion'] ?? ''));
+                // Comprado = herraje/consumible del catálogo, o (sin catálogo) suena a herraje y su material NO es materia prima
+                $comprado = in_array($mat['categoria'] ?? '', ['HERRAJES', 'CONSUMIBLES', 'EMPAQUE'], true)
+                    || (! $mat && $largo->isZero() && $ancho->isZero()
+                        && preg_match(self::COMPRADO, mb_strtoupper((string) $p['descripcion']))
+                        && ! preg_match(self::MATERIA_PRIMA, mb_strtoupper((string) ($p['material_texto'] ?? ''))));
+                $unidadesSub = $unidadesSub->plus($cant);
+                if ($pesoUnidad) {
+                    $pesoSub = $pesoSub->plus($pesoUnidad->multipliedBy($cant));
+                }
+
                 $fila = [
                     'codigo' => $codigo,
                     'descripcion' => (string) $p['descripcion'],
@@ -85,6 +104,26 @@ final class ReporteDespiece
                     'avisos' => $errores,
                     'ruta' => $ruta,
                     'ruta_texto' => RutaProduccion::texto($ruta),
+                    // Específicos
+                    'item' => ($si + 1).'.'.($pi + 1),
+                    'tipo' => $comprado ? 'Comprado' : 'Fabricado',
+                    'comprado' => $comprado,
+                    'espesor' => $espesor ?? '—',
+                    'medidas' => self::medidas($largo, $ancho, $espesor),
+                    'area' => match (true) {
+                        $tipoMat === 'LINEAL' && ! $largo->isZero() => self::bonito(Dec::div($largo, Dec::de(1000)), 3).' m',
+                        ! $areaM2->isZero() => self::bonito($areaM2, 4).' m²',
+                        default => '—',
+                    },
+                    'medida_total' => match (true) {
+                        $tipoMat === 'LINEAL' && ! $largo->isZero() => self::bonito(Dec::div($largo, Dec::de(1000))->multipliedBy($aProducir), 2).' m',
+                        ! $areaM2->isZero() => self::bonito($areaM2->multipliedBy($aProducir), 2).' m²',
+                        default => '—',
+                    },
+                    'peso' => $pesoUnidad ? self::bonito($pesoUnidad, 2).' kg' : '—',
+                    'peso_total' => $pesoUnidad ? self::bonito($pesoUnidad->multipliedBy($aProducir), 1).' kg' : '—',
+                    'pintura_m2' => $pinturaM2->isZero() ? '—' : self::bonito($pinturaM2, 4).' m²',
+                    'pagina' => $p['pagina'] ?? null,
                 ];
                 $piezas[] = $fila;
 
@@ -116,6 +155,11 @@ final class ReporteDespiece
                 'a_producir' => self::bonito($veces->multipliedBy($muebles)),
                 'pagina' => $s['pagina'] ?? null,
                 'piezas' => $piezas,
+                'componentes' => count($piezas),
+                'unidades' => self::bonito($unidadesSub),
+                'peso' => $pesoSub->isZero() ? null : self::bonito($pesoSub, 1).' kg',
+                'peso_total' => $pesoSub->isZero() ? null : self::bonito($pesoSub->multipliedBy($veces)->multipliedBy($muebles), 1).' kg',
+                'fabricados' => count(array_filter($piezas, fn ($f) => ! $f['comprado'])),
             ];
         }
 
@@ -131,8 +175,25 @@ final class ReporteDespiece
             }
         }
 
+        // Componentes comprados (herraje, tornillería, empaque): se surten, no se fabrican
+        $comprados = [];
+        foreach ($salida as $s) {
+            foreach ($s['piezas'] as $f) {
+                if ($f['comprado']) {
+                    $llave = mb_strtoupper(($f['material_clave'] ?? '').'|'.$f['descripcion']);
+                    $comprados[$llave] ??= ['descripcion' => $f['descripcion'], 'material_clave' => $f['material_clave'], 'material_desc' => $f['material_desc'],
+                        'subensambles' => [], 'total' => BigDecimal::zero(), 'revisar' => false];
+                    $comprados[$llave]['subensambles'][] = $s['numero'].' '.$s['nombre'];
+                    $comprados[$llave]['total'] = $comprados[$llave]['total']->plus(Dec::de(str_replace(',', '', $f['a_producir'])));
+                    $comprados[$llave]['revisar'] = $comprados[$llave]['revisar'] || $f['revisar'];
+                }
+            }
+        }
+        $comprados = array_values(array_map(fn ($c) => ['total' => self::bonito($c['total']), 'subensambles' => implode(', ', array_unique($c['subensambles']))] + $c, $comprados));
+
         return [
             'subs' => $salida,
+            'comprados' => $comprados,
             'materiales' => $materiales,
             'areas' => $areas,
             'totales' => [
@@ -145,6 +206,9 @@ final class ReporteDespiece
                 'kg_lamina' => self::bonito($kgLamina, 1),
                 'm2_pintura' => self::bonito($m2Pintura, 2),
                 'merma_pct' => self::bonito($merma->multipliedBy(100), 1),
+                'componentes' => array_sum(array_column($salida, 'componentes')),
+                'fabricados' => array_sum(array_column($salida, 'fabricados')),
+                'comprados' => count($comprados),
             ],
         ];
     }
@@ -214,6 +278,47 @@ final class ReporteDespiece
         }
 
         return [$filas, $kgLamina];
+    }
+
+    /** Palabras de piezas que se compran hechas (cuando no tienen material del catálogo). */
+    private const COMPRADO = '/TORNILL|TUERCA|RONDANA|PIJA|REMACHE|NIVELADOR|RODAJA|BISAGRA|CORREDERA|JALADERA|CERRADURA|IMAN|IMÁN|TAQUETE|ARMELLA|ETIQUETA|CARTON|CARTÓN|ESPUMA|PERNO|CHAPA|TAPON|TAPÓN|REGATON|REGATÓN|SOPORTE/u';
+
+    /** Material que se corta/dobla/suelda en planta: la pieza es fabricada aunque su nombre suene a herraje. */
+    private const MATERIA_PRIMA = '/LAMINA|LÁMINA|\bLAM\b|TUBO|PTR|BARRA|SOLERA|REDONDO|ANGULO|ÁNGULO|PLACA|MDF|MELAMINA|TRIPLAY|AGLOMERADO|ACERO|INOX|ALUMINIO|CRS|HRS/u';
+
+    /** Calibre de lámina → mm (tabla estándar). */
+    private const CALIBRES = ['10' => '3.42', '11' => '3.04', '12' => '2.66', '13' => '2.28', '14' => '1.90', '16' => '1.52', '18' => '1.21',
+        '20' => '0.91', '22' => '0.76', '24' => '0.61', '26' => '0.45'];
+
+    /** Espesor de la pieza a partir de su material: "LAMINA CRS CAL 18" → "Cal 18 (1.21 mm)" · "MDF 18MM" → "18 mm". */
+    public static function espesor(string $texto): ?string
+    {
+        $t = mb_strtoupper($texto);
+        if (preg_match('/\b(?:CAL\.?|C\.|C-|CALIBRE)\s*(\d{2})\b/u', $t, $m) && isset(self::CALIBRES[$m[1]])) {
+            return 'Cal '.$m[1].' ('.self::CALIBRES[$m[1]].' mm)';
+        }
+        if (preg_match('/\b(\d{1,2}(?:\.\d)?)\s*MM\b/u', $t, $m) && (float) $m[1] <= 60) {
+            return $m[1].' mm';
+        }
+        if (preg_match('/(\d+(?:\s\d)?\/\d+|\d+)\s*(?:"|IN\b|PULG)/u', $t, $m) && preg_match('/TUBO|PTR|REDONDO|BARRA|SOLERA|ANGULO|ÁNGULO|T-|PERFIL/u', $t)) {
+            return $m[1].'"';
+        }
+
+        return null;
+    }
+
+    /** "1,800 × 400 × 1.21" o "1,800" (tubo) o "—". */
+    private static function medidas(BigDecimal $largo, BigDecimal $ancho, ?string $espesor): string
+    {
+        if ($largo->isZero() && $ancho->isZero()) {
+            return '—';
+        }
+        $partes = array_filter([$largo->isZero() ? null : self::bonito($largo), $ancho->isZero() ? null : self::bonito($ancho)]);
+        if ($espesor && preg_match('/\(([\d.]+) mm\)|^([\d.]+) mm$/', $espesor, $m)) {
+            $partes[] = $m[1] ?: $m[2];
+        }
+
+        return implode(' × ', $partes);
     }
 
     /** "1800.0000" → "1,800" · "0.2500" → "0.25" */

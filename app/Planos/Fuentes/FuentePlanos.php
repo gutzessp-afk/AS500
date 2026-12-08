@@ -18,6 +18,7 @@ interface FuentePlanos
     /**
      * Todo lo que hay, recorriendo subcarpetas. Las carpetas vienen
      * ordenadas de arriba hacia abajo (el padre siempre antes que sus hijas).
+     *
      * @return array{carpetas: CarpetaOrigen[], archivos: ArchivoPlano[]}
      */
     public function explorar(): array;

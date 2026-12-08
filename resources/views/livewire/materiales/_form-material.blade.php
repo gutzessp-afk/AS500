@@ -15,7 +15,7 @@
             <div class="col-span-2 sm:col-span-1">
                 <label class="etiqueta" for="clave">Clave</label>
                 <input id="clave" class="campo font-mono uppercase" placeholder="M22" wire:model="form.clave">
-                @error('form.clave') <p class="mt-1 text-xs text-sula">{{ $message }}</p> @enderror
+                @error('form.clave') <p class="mt-1 text-xs text-peligro">{{ $message }}</p> @enderror
             </div>
         @endif
         <div @class(['col-span-2', 'sm:col-span-1' => $esNuevo])>
@@ -29,7 +29,7 @@
         <div class="col-span-2">
             <label class="etiqueta" for="descripcion">Descripción</label>
             <input id="descripcion" class="campo" wire:model="form.descripcion">
-            @error('form.descripcion') <p class="mt-1 text-xs text-sula">{{ $message }}</p> @enderror
+            @error('form.descripcion') <p class="mt-1 text-xs text-peligro">{{ $message }}</p> @enderror
         </div>
         <div class="col-span-2">
             <label class="etiqueta" for="tipo">Cómo se cobra (tipo de cálculo)</label>
@@ -42,7 +42,7 @@
         <div class="col-span-2 sm:col-span-1">
             <label class="etiqueta" for="presentacion">Presentación comercial</label>
             <input id="presentacion" class="campo" placeholder="Tramo 6 m, Hoja 1.22×2.44…" wire:model.live.blur="form.presentacion">
-            @error('form.presentacion') <p class="mt-1 text-xs text-sula">{{ $message }}</p> @enderror
+            @error('form.presentacion') <p class="mt-1 text-xs text-peligro">{{ $message }}</p> @enderror
         </div>
         @if ($esLamina)
             <div class="col-span-2 sm:col-span-1">
@@ -53,13 +53,13 @@
                         <option value="{{ $c->calibre }}">Cal {{ $c->calibre }} · {{ $c->kg_m2 }} kg/m² · hoja {{ $c->peso_hoja_4x8 }} kg</option>
                     @endforeach
                 </select>
-                @error('form.calibre') <p class="mt-1 text-xs text-sula">{{ $message }}</p> @enderror
+                @error('form.calibre') <p class="mt-1 text-xs text-peligro">{{ $message }}</p> @enderror
             </div>
         @else
             <div class="col-span-2 sm:col-span-1">
                 <label class="etiqueta" for="contenido">Contenido por presentación</label>
                 <input id="contenido" class="campo cifras font-mono" inputmode="decimal" wire:model="form.contenido">
-                @error('form.contenido') <p class="mt-1 text-xs text-sula">{{ $message }}</p> @enderror
+                @error('form.contenido') <p class="mt-1 text-xs text-peligro">{{ $message }}</p> @enderror
             </div>
         @endif
         <div class="col-span-2 sm:col-span-1">
@@ -76,7 +76,7 @@
         <div class="col-span-2">
             <label class="etiqueta" for="liga">Liga del precio</label>
             <input id="liga" class="campo" placeholder="https://…" wire:model="form.liga">
-            @error('form.liga') <p class="mt-1 text-xs text-sula">{{ $message }}</p> @enderror
+            @error('form.liga') <p class="mt-1 text-xs text-peligro">{{ $message }}</p> @enderror
         </div>
         <div class="col-span-2">
             <label class="etiqueta" for="notas">Notas</label>

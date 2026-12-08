@@ -2,11 +2,11 @@
 @props(['valor' => null])
 
 @php
-    $estilos = ['ALTA' => 'border-ok/40 text-ok', 'MEDIA' => 'border-alerta/40 text-alerta', 'BAJA' => 'border-sula/50 text-sula'];
+    $estilos = ['ALTA' => 'text-ok', 'MEDIA' => 'text-alerta', 'BAJA' => 'text-peligro'];
 @endphp
 
 @if ($valor)
-    <span class="chip {{ $estilos[$valor] ?? 'border-borde text-tenue' }}">{{ $valor }}</span>
+    <span class="chip {{ $estilos[$valor] ?? 'text-tenue' }}">{{ ucfirst(mb_strtolower($valor)) }}</span>
 @else
-    <span class="chip border-borde text-tenue">SIN PRECIO</span>
+    <span class="chip text-tenue">Sin precio</span>
 @endif

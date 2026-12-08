@@ -2,12 +2,15 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\OlvidaTablero;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /** Un material del catálogo. El precio vigente se lee de la vista v_materiales (MaterialVista). */
 class Material extends Model
 {
+    use OlvidaTablero;
+
     protected $table = 'materiales';
 
     const CREATED_AT = 'creado_en';

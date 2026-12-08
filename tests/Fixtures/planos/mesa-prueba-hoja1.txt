@@ -1,0 +1,10 @@
+ITEM  DESCRIPCION                     CANT.       No.  NOMBRE                       PIEZAS
+ 1    9-9-9999-0001_PATA PRUEBA       4           1    TORNILLO PRUEBA 1/4 X 1      8
+ 2    9-9-9999-0001_CUBIERTA PRUEBA   1           2    TAQUETE PRUEBA 1/4           8
+
+
+
+DESCRIPCIÓN:                            PIEZAS POR MODELO:      MATERIAL:
+MESA PRUEBA                             1 PIEZA                 VARIOS
+MODELO:                                 CLIENTE:
+9-9-9999-0001                           CLIENTE FICTICIO

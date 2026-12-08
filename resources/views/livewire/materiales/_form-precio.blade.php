@@ -8,7 +8,7 @@
         <label class="etiqueta" for="precio">Precio publicado</label>
         <input id="precio" class="campo cifras font-mono" inputmode="decimal" placeholder="0.00"
                wire:model.live.debounce.400ms="precio.precio_publicado">
-        @error('precio.precio_publicado') <p class="mt-1 text-xs text-sula">{{ $message }}</p> @enderror
+        @error('precio.precio_publicado') <p class="mt-1 text-xs text-peligro">{{ $message }}</p> @enderror
     </div>
     <div class="col-span-2 sm:col-span-1">
         <label class="etiqueta" for="precio-por">El precio es por</label>

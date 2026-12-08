@@ -2,6 +2,8 @@
 
 namespace App\Support;
 
+use Illuminate\Support\Carbon;
+
 /** Formatos de pantalla (los valores llegan como texto para no perder centavos). */
 class Formato
 {
@@ -57,6 +59,6 @@ class Formato
 
     public static function fecha(mixed $v): string
     {
-        return $v ? \Illuminate\Support\Carbon::parse($v)->locale('es')->isoFormat('D MMM YYYY') : '—';
+        return $v ? Carbon::parse($v)->locale('es')->isoFormat('D MMM YYYY') : '—';
     }
 }

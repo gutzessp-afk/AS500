@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\OlvidaTablero;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -10,6 +11,8 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 /** Un PDF de plano en Drive (o en la carpeta local). El PDF no vive en la base de datos. */
 class Plano extends Model
 {
+    use OlvidaTablero;
+
     protected $table = 'planos';
 
     const CREATED_AT = 'creado_en';

@@ -55,22 +55,36 @@ final class RutaProduccion
 
         if ($cat === 'METAL' && $tipo === 'LINEAL') {
             $ruta[] = 'TUB';
-            if ($suelda) { $ruta[] = 'SOL'; }
-            if ($pinta) { $ruta[] = 'PIN'; }
+            if ($suelda) {
+                $ruta[] = 'SOL';
+            }
+            if ($pinta) {
+                $ruta[] = 'PIN';
+            }
             $ruta[] = 'ENS';
         } elseif ($cat === 'METAL') {
             $chica = (float) ($pieza['largo_mm'] ?? 0) <= 400 && (float) ($pieza['ancho_mm'] ?? 0) <= 400;
             $ruta[] = preg_match(self::LASER, $texto) || $chica ? 'LAS' : 'LAM';
-            if (preg_match(self::DOBLEZ, $texto)) { $ruta[] = 'DOB'; }
-            if ($suelda) { $ruta[] = 'SOL'; }
-            if ($pinta) { $ruta[] = 'PIN'; }
+            if (preg_match(self::DOBLEZ, $texto)) {
+                $ruta[] = 'DOB';
+            }
+            if ($suelda) {
+                $ruta[] = 'SOL';
+            }
+            if ($pinta) {
+                $ruta[] = 'PIN';
+            }
             $ruta[] = 'ENS';
         } elseif ($cat === 'MADERA' && $tipo === 'LINEAL') {
             $ruta = ['CAN'];                                    // el cubrecanto se usa en enchapado
         } elseif ($cat === 'MADERA') {
             $ruta[] = 'SEC';
-            if (! str_contains($texto, 'SIN CANTO')) { $ruta[] = 'CAN'; }
-            if (preg_match(self::MAQUINADO, $texto)) { $ruta[] = 'MAQ'; }
+            if (! str_contains($texto, 'SIN CANTO')) {
+                $ruta[] = 'CAN';
+            }
+            if (preg_match(self::MAQUINADO, $texto)) {
+                $ruta[] = 'MAQ';
+            }
             $ruta[] = 'ENS';
         } elseif ($cat === 'HERRAJES') {
             $ruta = ['ALM', 'ENS'];

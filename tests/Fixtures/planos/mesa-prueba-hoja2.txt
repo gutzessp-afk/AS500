@@ -1,0 +1,12 @@
+ITEM  DESCRIPCION              MATERIAL           LARGO   ANCHO   ESP.   CANT.  NOTAS
+ 1    T-PATA PRUEBA            T-CUAD 1" C.14     720                    1      CORTE A 45°
+ 2    PLACA BASE PRUEBA        LAMINA CRS         100     80      14     1      4X Ø6 THRU ALL
+ 3    REFUERZO PATA PRUEBA     LAMINA CRS         650     60      18     2      DOBLEZ A 90°
+      CON CEJA
+
+
+
+DESCRIPCIÓN:                            PIEZAS POR MODELO:      MATERIAL:
+9-9-9999-0001_PATA PRUEBA REV.02        4 PIEZAS                VARIOS
+MODELO:                                 CLIENTE:
+9-9-9999-0001                           CLIENTE FICTICIO

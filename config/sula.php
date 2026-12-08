@@ -2,7 +2,29 @@
 
 // Configuración propia de SULA Core
 return [
-    'version' => '0.5.0',
+    'version' => '0.7.0',
+
+    // v0.7: módulos que se esconden (menú y rutas). Sus tablas, clases y vistas se quedan.
+    'modulos' => [
+        'inventarios' => false,
+        'cotizaciones' => false,
+        'materiales' => false,
+    ],
+
+    // Horas de un turno: para pasar horas de trabajo a turnos (Inicio, matrices y pedidos)
+    'horas_por_turno' => (float) (env('SULA_HORAS_POR_TURNO') ?: 8),
+
+    // v0.7 §5: minutos por pieza de cada área (valores de arranque; se cambian en Ajustes → Procesos y tiempos).
+    // 'suma' => false: se guarda pero no suma horas a ningún área (Soldar, hasta que Gutz lo defina).
+    'areas' => [
+        'TUBO' => ['nombre' => 'Tubo', 'minutos' => 4.29, 'suma' => true],
+        'LASER' => ['nombre' => 'Láser', 'minutos' => 0.80, 'suma' => true],
+        'LAMINA' => ['nombre' => 'Lámina', 'minutos' => 0.84, 'suma' => true],
+        'TROQUEL' => ['nombre' => 'Troquel', 'minutos' => 1.00, 'suma' => true],
+        'DOBLEZ' => ['nombre' => 'Doblez', 'minutos' => 1.43, 'suma' => true],
+        'ALAMBRON' => ['nombre' => 'Alambrón', 'minutos' => 1.80, 'suma' => true],
+        'SOLDAR' => ['nombre' => 'Soldar', 'minutos' => 4.12, 'suma' => false],
+    ],
 
     // Quién firma los cambios en el journal (temporal, hasta tener login)
     'usuario' => env('SULA_USUARIO', 'desarrollo'),
@@ -25,6 +47,15 @@ return [
         'merma_pdf' => env('PLANOS_MERMA_PDF') ?: '0.10',
     ],
 
+    // Matriz corte: valores por defecto (cada matriz los puede cambiar)
+    'matriz' => [
+        'barra_mm' => (int) env('MATRIZ_BARRA_MM', 6100),                 // tramo comercial de tubo
+        'disco_mm' => (int) env('MATRIZ_DISCO_MM', 3),                    // lo que se come el disco en cada corte
+        'despunte_mm' => (int) env('MATRIZ_DESPUNTE_MM', 10),             // para escuadrar la punta de cada barra
+        'retazo_minimo_mm' => (int) env('MATRIZ_RETAZO_MINIMO_MM', 300),  // desde aquí el sobrante se guarda
+        'merma' => env('PLANOS_MERMA_PDF') ?: '0.10',                     // merma de lámina (0.10 = 10 %)
+    ],
+
     // "Conectar Google" (OAuth): para escribir en el Drive de una persona
     'google' => [
         'client_id' => env('GOOGLE_OAUTH_CLIENT_ID'),
@@ -32,12 +63,21 @@ return [
         'redirect' => env('GOOGLE_OAUTH_REDIRECT', 'http://localhost:8000/google/callback'),
     ],
 
-    // IA: Groq (API compatible con OpenAI)
+    // IA: Groq (API compatible con OpenAI). v0.7 §4: no se usa ningún otro proveedor.
+    'ia' => [
+        'proveedor' => env('IA_PROVEEDOR', 'groq'),
+        'api_key' => env('GROQ_API_KEY'),
+        'modelo' => env('GROQ_MODELO') ?: env('GROQ_MODELO_TEXTO', 'openai/gpt-oss-120b'),
+    ],
+
     'groq' => [
         'api_key' => env('GROQ_API_KEY'),
         'modelo_texto' => env('GROQ_MODELO_TEXTO', 'openai/gpt-oss-120b'),
         'modelo_vision' => env('GROQ_MODELO_VISION', 'qwen/qwen3.8-27b'),
         'max_tokens' => (int) env('GROQ_MAX_TOKENS', 3000),
         'max_tokens_vision' => (int) env('GROQ_MAX_TOKENS_VISION', 2000),
+        // Solo para modelos que "piensan" (openai/gpt-oss-*, qwen3): low | medium | high.
+        // low = más rápido y gasta menos cupo. Vacío = no se manda (llama lo rechazaría).
+        'razonamiento' => env('GROQ_RAZONAMIENTO'),
     ],
 ];

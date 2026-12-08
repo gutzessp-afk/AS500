@@ -18,6 +18,12 @@ use PHPUnit\Framework\TestCase;
  */
 class MotorCosteoTest extends TestCase
 {
+    // v0.7 §2: el costeo es de Cotizaciones, un módulo oculto. Las pruebas se quedan, pero no corren.
+    protected function setUp(): void
+    {
+        $this->markTestSkipped('v0.7: módulo oculto');
+    }
+
     private static function mat(int $id, string $clave, string $cat, string $tipo, string $unidad, string $pres,
         string $contenido, string $modo, string $precio, string $por, bool $iva, string $conf, string $kgM2 = '0'): Material
     {

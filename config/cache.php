@@ -1,5 +1,7 @@
 <?php
 
+use Carbon\CarbonImmutable;
+use Carbon\CarbonTimeZone;
 use Illuminate\Support\Str;
 
 return [
@@ -131,6 +133,14 @@ return [
     |
     */
 
-    'serializable_classes' => false,
+    // Solo fechas: los indicadores del Inicio y de Matriz corte (App\Support\Tablero) traen fechas.
+    // Nada más se deja salir de la caché como objeto.
+    'serializable_classes' => [
+        Illuminate\Support\Carbon::class,
+        Carbon\Carbon::class,
+        CarbonImmutable::class,
+        CarbonTimeZone::class,
+        DateTimeZone::class,
+    ],
 
 ];

@@ -38,10 +38,26 @@ return [
             'database' => env('DB_DATABASE', database_path('database.sqlite')),
             'prefix' => '',
             'foreign_key_constraints' => env('DB_FOREIGN_KEYS', true),
-            'busy_timeout' => null,
-            'journal_mode' => null,
-            'synchronous' => null,
-            'transaction_mode' => 'DEFERRED',
+            // El servidor web y el proceso de fondo (cola) escriben a la vez:
+            // WAL deja leer mientras otro escribe, y IMMEDIATE evita choques al guardar
+            'busy_timeout' => env('DB_BUSY_TIMEOUT', 10000),
+            'journal_mode' => env('DB_JOURNAL_MODE', 'wal'),
+            'synchronous' => env('DB_SYNCHRONOUS', 'normal'),
+            'transaction_mode' => 'IMMEDIATE',
+        ],
+
+        // Cola LOCAL (jobs, job_batches, failed_jobs) en un archivo SQLite de cada máquina.
+        // Así el proceso de fondo no le pregunta a Neon cada segundo y Neon puede "dormirse".
+        'cola' => [
+            'driver' => 'sqlite',
+            'database' => database_path('cola.sqlite'),
+            'prefix' => '',
+            'foreign_key_constraints' => true,
+            // El servidor web y el proceso de fondo escriben a la vez: WAL + IMMEDIATE evitan choques
+            'busy_timeout' => 10000,
+            'journal_mode' => 'wal',
+            'synchronous' => 'normal',
+            'transaction_mode' => 'IMMEDIATE',
         ],
 
         'mysql' => [
@@ -95,8 +111,26 @@ return [
             'charset' => env('DB_CHARSET', 'utf8'),
             'prefix' => '',
             'prefix_indexes' => true,
-            'search_path' => 'public',
             'sslmode' => env('DB_SSLMODE', 'prefer'),
+            // Se mandan al abrir la conexión (parámetros de arranque), no como consultas aparte:
+            // con Neon lejos, cada "SET" extra costaba una ida y vuelta en CADA petición.
+            //  - TimeZone: debe ser la misma que 'timezone' de config/app.php; así la hora que manda
+            //    Laravel (sin zona) se toma como hora de México, no como UTC.
+            //  - app.usuario: quién firma el journal (lo lee el trigger auditar()). Los jobs y comandos
+            //    lo cambian con Journal::firmar(); la web usa SULA_USUARIO mientras no haya login.
+            'server_options' => [
+                'TimeZone' => env('DB_TIMEZONE', 'America/Mexico_City'),
+                'search_path' => 'public',
+                'app.usuario' => env('SULA_USUARIO', 'desarrollo'),
+            ],
+            // Neon está lejos (us-east-1): cada ida y vuelta cuesta ~70 ms y abrir la conexión 1–1.7 s.
+            //  - EMULATE_PREPARES: 1 viaje por consulta en lugar de 3 (prepare + execute + deallocate).
+            //  - PERSISTENT: cada proceso del servidor reusa su conexión entre peticiones (no reconecta cada vez).
+            //    Si Neon la cierra (se duerme), Laravel reconecta solo en la siguiente consulta.
+            'options' => extension_loaded('pdo_pgsql') ? [
+                PDO::ATTR_EMULATE_PREPARES => (bool) env('DB_EMULAR_PREPARES', true),
+                PDO::ATTR_PERSISTENT => (bool) env('DB_PERSISTENTE', true),
+            ] : [],
         ],
 
         'sqlsrv' => [

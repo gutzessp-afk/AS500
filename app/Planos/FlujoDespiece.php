@@ -6,9 +6,11 @@ use App\Cotizaciones\Flujo;
 use App\Jobs\LeerPlano;
 use App\Models\Cotizacion;
 use App\Models\Despiece;
+use App\Models\DespiecePiezaProceso;
 use App\Models\MaterialAlias;
 use App\Models\Plano;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * Reglas del despiece de un plano:
@@ -17,8 +19,11 @@ use Illuminate\Support\Facades\DB;
  */
 class FlujoDespiece
 {
-    /** Crea una versión nueva en LEYENDO y manda el trabajo a la cola. */
-    public static function leerConIa(Plano $plano, bool $conDibujos): Despiece
+    /**
+     * Crea una versión nueva en LEYENDO y manda el trabajo a la cola.
+     * Con $despachar = false solo la crea: el despiece automático la lee en su propio trabajo.
+     */
+    public static function leerConIa(Plano $plano, bool $conDibujos, bool $despachar = true): Despiece
     {
         if ($plano->despieces()->where('estado', 'LEYENDO')->exists()) {
             throw new ErrorDespiece('Este plano ya se está leyendo. Espera a que termine.');
@@ -27,10 +32,23 @@ class FlujoDespiece
             throw new ErrorDespiece('Falta GROQ_API_KEY en el .env.');
         }
 
-        $d = self::nuevaVersion($plano, ['estado' => 'LEYENDO', 'origen' => 'IA', 'con_dibujos' => $conDibujos, 'progreso' => 'En la fila…']);
-        LeerPlano::dispatch($d->id);
+        $d = self::nuevaVersion($plano, ['estado' => 'LEYENDO', 'origen' => 'IA', 'con_dibujos' => $conDibujos,
+            'progreso' => $despachar ? 'En la fila…' : 'Despiece automático: empezando…']);
+        if ($despachar) {
+            LeerPlano::dispatch($d->id);
+        }
 
         return $d;
+    }
+
+    /**
+     * Versión nueva en LEYENDO para que la lea el proceso de fondo (LeerPlanoParaMatriz):
+     * primero sin IA y con Groq solo si hace falta. Si el plano ya se está leyendo, devuelve esa.
+     */
+    public static function enFila(Plano $plano, string $progreso = 'En la fila…'): Despiece
+    {
+        return $plano->despieces()->where('estado', 'LEYENDO')->orderByDesc('version')->first()
+            ?? self::nuevaVersion($plano, ['estado' => 'LEYENDO', 'origen' => 'LECTOR', 'progreso' => $progreso]);
     }
 
     /** Despiece vacío para capturar a mano. */
@@ -44,17 +62,91 @@ class FlujoDespiece
         });
     }
 
-    /** Copia un despiece (por ejemplo el aprobado) a una versión nueva en BORRADOR. */
-    public static function copiar(Despiece $origen): Despiece
+    /**
+     * Despiece SIN IA, en este orden:
+     *   1. Si otra revisión del mismo plano (misma clave) ya tiene despiece aprobado → se copia.
+     *   2. Si no, se lee lo que el plano trae escrito (tablas de partes y cuadro de datos).
+     * Devuelve null si el plano no trae nada legible (entonces toca la IA o capturarlo a mano).
+     */
+    public static function sinIa(Plano $plano): ?Despiece
     {
-        return DB::transaction(function () use ($origen) {
-            $d = self::nuevaVersion($origen->plano, ['estado' => 'BORRADOR', 'origen' => 'COPIA', 'datos' => $origen->datos]);
-            foreach ($origen->subensambles()->with('piezas')->get() as $s) {
+        return self::copiarDeOtraRevision($plano) ?? self::leerSinIa($plano);
+    }
+
+    /** Copia el despiece aprobado de otra revisión del mismo plano (REV-00 → REV-01). */
+    public static function copiarDeOtraRevision(Plano $plano): ?Despiece
+    {
+        $origen = Despiece::where('estado', 'APROBADO')
+            ->whereHas('plano', fn ($q) => $q->where('clave', $plano->clave)->where('id', '!=', $plano->id))
+            ->with('plano')->orderByDesc('aprobado_en')->first();
+
+        return $origen ? self::copiar($origen, $plano, [
+            'copiado_de' => "{$origen->plano->clave} {$origen->plano->revision} · v{$origen->version} aprobado",
+        ]) : null;
+    }
+
+    /**
+     * Lee las tablas de partes y el cuadro de datos del PDF, sin IA. Queda EN REVISIÓN como cualquier lectura.
+     * Con $en (un despiece en LEYENDO ya creado, p. ej. desde la Matriz corte) lo llena en lugar de crear otra versión.
+     */
+    public static function leerSinIa(Plano $plano, ?Despiece $en = null): ?Despiece
+    {
+        $pdf = new ExtractorPdf(AlmacenPdf::ruta($plano));
+        $paginas = [];
+        for ($i = 1, $n = $pdf->paginas(); $i <= $n; $i++) {
+            $paginas[$i] = $pdf->palabras($i);
+        }
+        $crudo = LectorSinIa::leer($paginas);
+        if (! preg_match('/\d-\d-\d{4}-\d{4}/', (string) ($crudo['plano']['modelo'] ?? ''))) {
+            $crudo['plano']['modelo'] = $plano->clave;
+        }
+        $doc = Normalizador::normalizar($crudo);
+        if (! $doc['subensambles']) {
+            return null;
+        }
+        [$diccionario, $materiales] = LectorPlano::catalogo();
+        $doc = Normalizador::resolver($doc, $diccionario, $materiales);
+
+        return DB::transaction(function () use ($plano, $doc, $en) {
+            $datos = ['estado' => 'BORRADOR', 'origen' => 'LECTOR', 'datos' => ['plano' => $doc['plano'], 'leyenda' => $doc['leyenda']]];
+            if ($en) {
+                $en->update($datos + ['progreso' => null, 'error' => null]);
+                $d = $en;
+            } else {
+                $d = self::nuevaVersion($plano, $datos);
+            }
+            LectorPlano::guardarEstructura($d, $doc['subensambles']);
+
+            return $d;
+        });
+    }
+
+    /** Deja constancia de que el plano no se pudo leer sin IA (el despiece automático ya no lo vuelve a intentar solo). */
+    public static function marcarSinLectura(Plano $plano, string $motivo): Despiece
+    {
+        return self::nuevaVersion($plano, ['estado' => 'ERROR', 'origen' => 'LECTOR', 'error' => mb_substr($motivo, 0, 1000)]);
+    }
+
+    /** Copia un despiece (por ejemplo el aprobado) a una versión nueva en BORRADOR, del mismo plano o de otro. */
+    public static function copiar(Despiece $origen, ?Plano $destino = null, array $datosExtra = []): Despiece
+    {
+        return DB::transaction(function () use ($origen, $destino, $datosExtra) {
+            $d = self::nuevaVersion($destino ?? $origen->plano, ['estado' => 'BORRADOR', 'origen' => 'COPIA', 'datos' => $datosExtra + ($origen->datos ?? [])]);
+            $conProcesos = Schema::hasTable('despiece_pieza_procesos');
+            $procesos = [];
+            foreach ($origen->subensambles()->with($conProcesos ? 'piezas.procesos' : 'piezas')->get() as $s) {
                 $nuevo = $d->subensambles()->create($s->only(['orden', 'nombre', 'cantidad', 'pagina', 'notas']));
                 foreach ($s->piezas as $p) {
-                    $nuevo->piezas()->create($p->only(['orden', 'descripcion', 'material_texto', 'material_id', 'cantidad',
+                    $copia = $nuevo->piezas()->create($p->only(['orden', 'descripcion', 'material_texto', 'material_id', 'cantidad',
                         'largo_mm', 'ancho_mm', 'perimetro_pintable_mm', 'caras_pintables', 'pagina', 'notas', 'avisos']));
+                    // Las "X" de procesos (Matriz corte) pasan a la copia
+                    foreach ($conProcesos ? $p->procesos : [] as $pp) {
+                        $procesos[] = ['pieza_id' => $copia->id, 'proceso_id' => $pp->proceso_id, 'segundos_por_pieza' => $pp->segundos_por_pieza];
+                    }
                 }
+            }
+            if ($procesos) {
+                DespiecePiezaProceso::query()->insert($procesos);
             }
 
             return $d;
@@ -63,6 +155,7 @@ class FlujoDespiece
 
     /**
      * Guarda lo que el usuario editó. Vuelve a revisar cada pieza (avisos) con el catálogo.
+     *
      * @param  array  $subensambles  como los arma la pantalla: [['nombre','cantidad','piezas'=>[…, 'pintura']]]
      */
     public static function guardar(Despiece $d, array $subensambles): void

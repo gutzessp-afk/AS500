@@ -25,7 +25,7 @@
         @endif
     @endif
 
-    <div class="overflow-x-auto border border-borde">
+    <div class="tarjeta overflow-x-auto">
         <table class="w-full min-w-[1100px] text-left text-sm">
             <thead class="tabla-cabecera">
                 <tr>
@@ -48,7 +48,7 @@
                         $calc = $calculadas[$i] ?? null;
                         $tipo = $mats[$f['material_id']]->tipo_calculo ?? null;
                     @endphp
-                    <tr wire:key="fila-{{ $i }}" @class(['align-top', 'bg-sula/5' => $calc && $calc['avisos']])>
+                    <tr wire:key="fila-{{ $i }}" @class(['align-top', 'bg-peligro/5' => $calc && $calc['avisos']])>
                         <td class="px-3 py-2 font-mono text-xs text-tenue">{{ $i + 1 }}</td>
                         @if ($editable)
                             <td class="px-1 py-1"><input class="campo px-2 py-1 text-xs uppercase" wire:model="filas.{{ $i }}.subensamble"></td>
@@ -89,13 +89,13 @@
                         <td class="px-2 py-2 text-right font-mono text-xs">
                             {{ $calc ? F::dinero($calc['costo']) : '…' }}
                             @foreach ($calc['avisos'] ?? [] as $a)
-                                <p class="mt-1 text-left font-sans text-[11px] text-sula">⚠ {{ $a }}</p>
+                                <p class="mt-1 text-left font-sans text-[11px] text-peligro">⚠ {{ $a }}</p>
                             @endforeach
                         </td>
                         @if ($editable)
                             <td class="px-2 py-2 whitespace-nowrap">
                                 <button class="px-1 text-tenue hover:text-texto" title="Duplicar" wire:click="duplicarFila({{ $i }})">⧉</button>
-                                <button class="px-1 text-tenue hover:text-sula" title="Quitar" wire:click="quitarFila({{ $i }})">✕</button>
+                                <button class="px-1 text-tenue hover:text-peligro" title="Quitar" wire:click="quitarFila({{ $i }})">✕</button>
                             </td>
                         @endif
                     </tr>
@@ -127,15 +127,15 @@
 
 {{-- Ventana: pegar desde Excel --}}
 @if ($pegando)
-    <button class="fixed inset-0 z-30 bg-black/30" aria-label="Cerrar" wire:click="$set('pegando', false)"></button>
-    <div class="fixed inset-x-4 top-12 z-40 mx-auto max-h-[85vh] max-w-3xl overflow-y-auto border border-borde bg-panel p-6 shadow-2xl">
-        <p class="font-mono text-xs tracking-widest text-tenue">DESPIECE · IMPORTAR</p>
+    <button class="fixed inset-0 z-30 bg-tinta/50" aria-label="Cerrar" wire:click="$set('pegando', false)"></button>
+    <div class="fixed inset-x-4 top-12 z-40 mx-auto max-h-[85vh] max-w-3xl overflow-y-auto rounded-xl border border-borde bg-panel p-6 shadow-flota">
+        <p class="text-[13px] font-medium text-sula">Importar despiece</p>
         <h2 class="mt-1 text-lg font-semibold">Pegar desde Excel</h2>
         <p class="mt-2 text-sm text-tenue">
             Copia las columnas en este orden y pégalas aquí. El material puede ser la clave (<span class="font-mono">M05</span>)
             o como aparece en el plano (<span class="font-mono">MELAMINA ROBLE (SMA) 15MM</span>).
         </p>
-        <div class="mt-3 overflow-x-auto border border-borde bg-fondo px-3 py-2 font-mono text-[11px] whitespace-nowrap text-tenue">
+        <div class="mt-3 tarjeta overflow-x-auto bg-fondo px-3 py-2 font-mono text-[11px] whitespace-nowrap text-tenue">
             Descripción ⇥ Material ⇥ Cantidad ⇥ Largo mm ⇥ Ancho mm ⇥ Pintura* ⇥ Subensamble
         </div>
         <p class="mt-1 text-xs text-tenue">*Pintura = perímetro pintable en mm (tubo) o número de caras (lámina). Las últimas columnas son opcionales.</p>
@@ -143,19 +143,19 @@
         <textarea class="campo mt-4 font-mono text-xs" rows="10" wire:model="textoPegado"></textarea>
 
         @if ($importacion)
-            <div class="mt-4 grid grid-cols-2 gap-px border border-borde bg-borde">
-                <div class="bg-fondo px-4 py-3">
-                    <p class="text-xs text-tenue">PIEZAS RECONOCIDAS</p>
-                    <p class="cifras mt-1 font-mono text-2xl font-semibold text-ok">{{ count($importacion['piezas']) }}</p>
+            <div class="mt-4 grid grid-cols-2 gap-3">
+                <div class="rounded-lg border border-borde bg-panel-alto/40 px-4 py-3">
+                    <p class="text-xs text-tenue">Piezas reconocidas</p>
+                    <p class="cifras mt-1 text-2xl tracking-tight font-semibold text-ok">{{ count($importacion['piezas']) }}</p>
                 </div>
-                <div class="bg-fondo px-4 py-3">
-                    <p class="text-xs text-tenue">LÍNEAS CON ERROR</p>
-                    <p @class(['cifras mt-1 font-mono text-2xl font-semibold', 'text-sula' => count($importacion['errores'])])>{{ count($importacion['errores']) }}</p>
+                <div class="rounded-lg border border-borde bg-panel-alto/40 px-4 py-3">
+                    <p class="text-xs text-tenue">Líneas con error</p>
+                    <p @class(['cifras mt-1 text-2xl tracking-tight font-semibold', 'text-peligro' => count($importacion['errores'])])>{{ count($importacion['errores']) }}</p>
                 </div>
             </div>
             <ul class="mt-3 space-y-1 text-xs">
                 @foreach ($importacion['errores'] as $e)
-                    <li class="border-l-2 border-sula pl-2"><span class="font-mono text-tenue">Línea {{ $e['linea'] }}:</span> {{ $e['mensaje'] }}</li>
+                    <li class="border-l-2 border-peligro pl-2"><span class="font-mono text-tenue">Línea {{ $e['linea'] }}:</span> {{ $e['mensaje'] }}</li>
                 @endforeach
             </ul>
         @endif

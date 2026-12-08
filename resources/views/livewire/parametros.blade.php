@@ -1,7 +1,7 @@
 @use('App\Support\Formato', 'F')
 
 <div>
-<section class="mx-auto max-w-5xl">
+<section class="mx-auto max-w-7xl">
     <x-encabezado area="Catálogo" titulo="Precios y márgenes"
         descripcion="Los porcentajes con los que se calcula el precio: mano de obra, overhead y margen. Cada cliente usa los de SULA, a menos que tenga los suyos.">
         <x-slot:ayuda>
@@ -11,7 +11,7 @@
         </x-slot:ayuda>
     </x-encabezado>
 
-    <div class="mt-6 overflow-x-auto border border-borde">
+    <div class="tarjeta overflow-x-auto">
         <table class="w-full text-left text-sm">
             <thead class="tabla-cabecera">
                 <tr>
@@ -52,8 +52,9 @@
         </table>
     </div>
 
-    <div class="mt-8">
-        <p class="etiqueta">Clientes que usan los parámetros de SULA</p>
+    <div class="tarjeta mt-6 p-5">
+        <p class="text-[15px] font-semibold">Clientes con los parámetros de SULA</p>
+        <p class="mb-3 text-[13px] text-tenue">Dale clic a un cliente para darle sus propios porcentajes.</p>
         <div class="flex flex-wrap gap-2">
             @forelse ($this->clientesSinPropios as $c)
                 <button class="chip border-borde py-1.5 text-texto hover:border-sula" wire:click="abrir({{ $c->id }})" title="Darle parámetros propios">
@@ -64,17 +65,17 @@
             @endforelse
         </div>
         <form wire:submit="agregarCliente" class="mt-4 flex max-w-sm gap-2">
-            <input class="campo uppercase" placeholder="Nuevo cliente" wire:model="nuevoCliente">
+            <input class="campo uppercase placeholder:normal-case" placeholder="Nombre del cliente nuevo" wire:model="nuevoCliente">
             <button class="boton shrink-0" type="submit">Agregar</button>
         </form>
-        @error('nuevoCliente') <p class="mt-1 text-xs text-sula">{{ $message }}</p> @enderror
+        @error('nuevoCliente') <p class="mt-1 text-xs text-peligro">{{ $message }}</p> @enderror
     </div>
 </section>
 
 @if ($editando)
-    <button class="fixed inset-0 z-30 bg-black/30" aria-label="Cerrar" wire:click="$set('editando', null)"></button>
-    <aside class="fixed inset-y-0 right-0 z-40 w-full max-w-md overflow-y-auto border-l border-borde bg-panel px-6 py-6">
-        <p class="font-mono text-xs tracking-widest text-tenue">PAR · EDITAR</p>
+    <button class="fixed inset-0 z-30 bg-tinta/50" aria-label="Cerrar" wire:click="$set('editando', null)"></button>
+    <aside class="fixed inset-y-0 right-0 z-40 w-full max-w-md overflow-y-auto border-l border-borde bg-panel px-6 py-6 shadow-flota">
+        <p class="text-[13px] font-medium text-sula">Precios y márgenes</p>
         <h2 class="mt-1 mb-6 text-lg font-semibold">{{ $editando['titulo'] }}</h2>
 
         <form wire:submit="guardar" class="space-y-4">
@@ -83,7 +84,7 @@
                     <div>
                         <label class="etiqueta" for="{{ $campo }}">{{ $nombre }}</label>
                         <input id="{{ $campo }}" class="campo cifras font-mono" inputmode="decimal" wire:model.live.debounce.300ms="editando.{{ $campo }}">
-                        @error("editando.$campo") <p class="mt-1 text-xs text-sula">{{ $message }}</p> @enderror
+                        @error("editando.$campo") <p class="mt-1 text-xs text-peligro">{{ $message }}</p> @enderror
                     </div>
                 @endforeach
                 <label class="col-span-2 flex items-center gap-2 text-sm">
@@ -96,7 +97,7 @@
             </div>
 
             @if ($ej = $this->ejemplo)
-                <div class="cifras border border-borde bg-fondo p-4 font-mono text-xs">
+                <div class="cifras rounded-lg border border-borde bg-panel-alto/40 p-4 font-mono text-xs">
                     <p class="etiqueta">Ejemplo con $1,000 de materiales</p>
                     <div class="grid grid-cols-2 gap-y-1">
                         <span class="text-tenue">Mano de obra</span><span class="text-right">{{ F::dinero($ej['mo']) }}</span>

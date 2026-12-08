@@ -1,0 +1,12 @@
+V.T. PLACA BASE PRUEBA
+
+
+ITEM  DESCRIPCION              MATERIAL           LARGO   ANCHO   ESP.   CANT.  NOTAS
+ 1    PLACA BASE PRUEBA        LAMINA CRS         100     80      14     6      4X Ø6 THRU ALL
+
+
+
+DESCRIPCIÓN:                            PIEZAS POR MODELO:      MATERIAL:
+PLACA BASE PRUEBA                       1 PIEZA                 LAMINA CRS
+MODELO:                                 CLIENTE:
+9-9-9999-0001                           CLIENTE FICTICIO

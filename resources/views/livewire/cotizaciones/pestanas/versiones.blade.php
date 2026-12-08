@@ -31,7 +31,7 @@
                 <span class="font-mono text-sm text-tenue">→ {{ $etiquetaActual }}</span>
             </div>
 
-            <div class="mt-4 overflow-x-auto border border-borde">
+            <div class="mt-4 tarjeta overflow-x-auto">
                 <table class="w-full text-sm">
                     <thead class="tabla-cabecera">
                         <tr>
@@ -48,7 +48,7 @@
                                 <td class="px-4 py-2 font-sans">{{ $nombre }}</td>
                                 <td class="px-4 py-2 text-right">{{ F::dinero($cmp['resumen'][$k]) }}</td>
                                 <td class="px-4 py-2 text-right">{{ F::dinero($cmp['actual'][$k]) }}</td>
-                                <td @class(['px-4 py-2 text-right', 'text-sula' => $d > 0.004, 'text-ok' => $d < -0.004, 'text-tenue' => abs($d) <= 0.004])>
+                                <td @class(['px-4 py-2 text-right', 'text-peligro' => $d > 0.004, 'text-ok' => $d < -0.004, 'text-tenue' => abs($d) <= 0.004])>
                                     {{ abs($d) < 0.005 ? '—' : ($d > 0 ? '+' : '').F::dinero($d) }}
                                 </td>
                             </tr>
@@ -59,7 +59,7 @@
 
             <p class="etiqueta mt-6">Qué materiales cambiaron (costo por mueble)</p>
             @if ($cmp['materiales']->count())
-                <div class="overflow-x-auto border border-borde">
+                <div class="tarjeta overflow-x-auto">
                     <table class="w-full text-sm">
                         <tbody class="cifras divide-y divide-borde font-mono">
                             @foreach ($cmp['materiales'] as $f)
@@ -69,7 +69,7 @@
                                     <td class="px-4 py-2 font-sans text-xs text-tenue"><span class="line-clamp-1">{{ $f['descripcion'] }}</span></td>
                                     <td class="px-4 py-2 text-right text-xs">{{ F::dinero($f['a']) }}</td>
                                     <td class="px-4 py-2 text-right text-xs">{{ F::dinero($f['b']) }}</td>
-                                    <td @class(['px-4 py-2 text-right text-xs', 'text-sula' => $d > 0, 'text-ok' => $d < 0])>{{ $d > 0 ? '+' : '' }}{{ F::dinero($d) }}</td>
+                                    <td @class(['px-4 py-2 text-right text-xs', 'text-peligro' => $d > 0, 'text-ok' => $d < 0])>{{ $d > 0 ? '+' : '' }}{{ F::dinero($d) }}</td>
                                 </tr>
                             @endforeach
                         </tbody>

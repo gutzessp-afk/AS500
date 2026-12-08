@@ -3,100 +3,110 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>{{ isset($title) ? $title.' · ' : '' }}SULA Core</title>
+    <title>{{ isset($title) ? $title.' · ' : '' }}SULA · AS500</title>
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
 <body>
 @php
-    // Menú: área → [ruta, nombre, ícono, para qué sirve]
-    // Nombres en palabras normales: que cualquiera en SULA sepa a dónde ir.
-    $menu = [
-        null => [
-            ['inicio', 'Inicio', 'inicio', 'Resumen del sistema'],
-        ],
-        'Producción' => [
-            ['produccion', 'Planos y despiece', 'carpeta', 'PDFs de Drive, carpetas y despiece con IA'],
-        ],
-        'Ventas' => [
-            ['cotizaciones', 'Cotizaciones', 'cotizacion', 'Precio de un mueble a partir de su plano'],
-        ],
-        'Catálogo' => [
-            ['materiales', 'Materiales', 'material', 'Materiales y sus precios'],
-            ['parametros', 'Precios y márgenes', 'ajustes', 'Mano de obra, overhead y margen'],
-        ],
-        'Sistema' => [
-            ['journal', 'Historial de cambios', 'historial', 'Quién cambió qué y cuándo'],
-        ],
+    // v0.7 §3.4: solo 4 módulos, cada uno con icono + palabra. [ruta, nombre, icono, patrón de rutas activas]
+    $modulos = [
+        ['inicio', 'Inicio', 'inicio', 'inicio'],
+        ['produccion', 'Planos', 'carpeta', 'produccion*'],
+        ['matrices', 'Matrices de corte', 'corte', 'matrices*'],
+        ['pedidos', 'Pedidos', 'lista', 'pedidos*'],
     ];
+    $activo = fn (string $patron) => request()->routeIs($patron);
+    $usuario = (string) config('sula.usuario');
+    $ia = \App\Support\Tablero::iaDelMes();
 @endphp
 
-{{-- x-data: estado del menú en celular (abierto/cerrado), lo maneja Alpine (viene con Livewire) --}}
-<div class="flex min-h-screen" x-data="{ menu: false }">
-    {{-- Fondo oscuro detrás del menú en celular --}}
-    <div class="fixed inset-0 z-30 bg-black/30 md:hidden" x-show="menu" x-transition.opacity x-on:click="menu = false" x-cloak></div>
+<div class="min-h-screen pb-24 md:pb-0"
+     x-data="{ buscar: false, usuario: false }"
+     x-on:keydown.window.prevent.ctrl.k="buscar = true; $nextTick(() => $refs.q.focus())"
+     x-on:keydown.window.prevent.meta.k="buscar = true; $nextTick(() => $refs.q.focus())"
+     x-on:keydown.window.escape="buscar = false; usuario = false">
 
-    {{-- Menú lateral --}}
-    <aside class="fixed inset-y-0 left-0 z-40 flex w-72 -translate-x-full flex-col border-r border-borde bg-panel transition-transform md:sticky md:top-0 md:h-screen md:translate-x-0"
-           x-bind:class="{ '-translate-x-full': ! menu, 'translate-x-0': menu }">
-        <div class="flex items-center gap-3 border-b border-borde px-5 py-4">
-            <span class="grid size-9 place-items-center rounded-md bg-sula text-sm font-bold tracking-wider text-white">S</span>
-            <div class="leading-tight">
-                <p class="font-semibold tracking-[0.18em]">SULA <span class="font-normal tracking-normal text-tenue">Core</span></p>
-                <p class="text-[11px] text-tenue">Calidad · Confianza · Innovación</p>
-            </div>
-            <button class="ml-auto rounded p-1 text-tenue hover:bg-panel-alto md:hidden" x-on:click="menu = false" aria-label="Cerrar menú">
-                <x-icono nombre="cerrar" />
-            </button>
-        </div>
+    {{-- ---------- Barra superior blanca ---------- --}}
+    <header class="sticky top-0 z-30 border-b border-borde bg-white">
+        <div class="mx-auto flex h-16 max-w-[1440px] items-center gap-4 px-4 sm:px-6 lg:px-8">
+            <a href="{{ route('inicio') }}" wire:navigate class="flex shrink-0 items-center gap-3" aria-label="SULA AS500 · Inicio">
+                <img src="{{ asset('img/logo-sula.png') }}" alt="SULA" class="h-6 w-auto">
+                <span class="hidden border-l border-borde pl-3 text-base font-semibold sm:inline">AS500</span>
+            </a>
 
-        <nav class="flex-1 space-y-5 overflow-y-auto px-3 py-4">
-            @foreach ($menu as $area => $items)
-                <div>
-                    @if ($area)
-                        <p class="mb-1.5 px-3 text-[11px] font-semibold tracking-wider text-tenue uppercase">{{ $area }}</p>
-                    @endif
-                    <ul class="space-y-0.5">
-                        @foreach ($items as [$ruta, $nombre, $icono, $para])
-                            @php $activo = request()->routeIs($ruta) || request()->routeIs($ruta.'.*'); @endphp
-                            <li>
-                                <a href="{{ route($ruta) }}" wire:navigate
-                                   @class([
-                                       'group flex items-start gap-3 rounded-md px-3 py-2 transition-colors',
-                                       'bg-sula-suave text-sula-oscuro' => $activo,
-                                       'text-texto hover:bg-panel-alto' => ! $activo,
-                                   ])>
-                                    <x-icono :nombre="$icono" :class="$activo ? 'mt-0.5 text-sula' : 'mt-0.5 text-tenue group-hover:text-texto'" />
-                                    <span class="min-w-0">
-                                        <span class="block text-sm font-medium">{{ $nombre }}</span>
-                                        <span @class(['block text-xs', 'text-sula-oscuro/70' => $activo, 'text-tenue' => ! $activo])>{{ $para }}</span>
-                                    </span>
-                                </a>
-                            </li>
-                        @endforeach
-                    </ul>
+            {{-- Pestañas (tablet y escritorio) --}}
+            <nav class="ml-4 hidden items-center md:flex" aria-label="Módulos">
+                @foreach ($modulos as [$ruta, $nombre, $icono, $patron])
+                    <a href="{{ route($ruta) }}" wire:navigate class="pestana-menu" @if ($activo($patron)) aria-current="page" @endif>
+                        <x-icono :nombre="$icono" class="size-5" /> {{ $nombre }}
+                    </a>
+                @endforeach
+            </nav>
+
+            <div class="ml-auto flex items-center gap-2">
+                <button type="button" class="boton" x-on:click="buscar = true; $nextTick(() => $refs.q.focus())">
+                    <x-icono nombre="buscar" class="size-5" /> <span>Buscar</span>
+                </button>
+
+                {{-- Menú del usuario: Ajustes, IA este mes --}}
+                <div class="relative">
+                    <button type="button" class="boton" x-on:click="usuario = ! usuario" x-bind:aria-expanded="usuario">
+                        <span class="max-w-28 truncate">{{ ucfirst($usuario) }}</span> <span aria-hidden="true">▾</span>
+                    </button>
+                    <div class="absolute top-13 right-0 z-40 w-80 rounded-caja border border-borde bg-white p-2 shadow-flota" x-show="usuario" x-on:click.outside="usuario = false" x-transition x-cloak>
+                        <p class="px-3 pt-2 pb-1 text-sm font-semibold text-texto-2">Ajustes</p>
+                        @if (Route::has('procesos'))
+                            <a href="{{ route('procesos') }}" wire:navigate class="block rounded-lg px-3 py-2.5 text-base hover:bg-fondo">Procesos y tiempos</a>
+                        @endif
+                        <a href="{{ route('journal') }}" wire:navigate class="block rounded-lg px-3 py-2.5 text-base hover:bg-fondo">Historial de cambios</a>
+
+                        <div class="mt-2 rounded-lg bg-fondo p-3">
+                            <p class="text-sm font-semibold text-texto-2">IA este mes (Groq)</p>
+                            <dl class="mt-2 grid grid-cols-3 gap-2 text-center">
+                                <div><dt class="text-sm text-texto-2">Llamadas</dt><dd class="cifras text-lg font-semibold">{{ $ia['llamadas'] }}</dd></div>
+                                <div><dt class="text-sm text-texto-2">Fallaron</dt><dd @class(['cifras text-lg font-semibold', 'text-rojo' => $ia['fallidas'] > 0])>{{ $ia['fallidas'] }}</dd></div>
+                                <div><dt class="text-sm text-texto-2">Sin IA</dt><dd class="cifras text-lg font-semibold">{{ $ia['sin_ia'] }}</dd></div>
+                            </dl>
+                            <p class="mt-2 text-sm text-texto-2">"Sin IA" = planos que se leyeron solo con el lector, sin gastar IA.</p>
+                        </div>
+                        <p class="px-3 pt-2 pb-1 text-sm text-texto-2">AS500 · versión {{ config('sula.version') }}</p>
+                    </div>
                 </div>
-            @endforeach
-        </nav>
-
-        <div class="flex items-center justify-between border-t border-borde px-5 py-3 text-xs text-tenue">
-            <span>Usuario: <span class="font-medium text-texto">{{ config('sula.usuario') }}</span></span>
-            <span class="font-mono">v{{ config('sula.version') }}</span>
+            </div>
         </div>
-    </aside>
+    </header>
 
-    {{-- Contenido --}}
-    <div class="flex min-w-0 flex-1 flex-col">
-        {{-- Barra superior solo en celular --}}
-        <header class="sticky top-0 z-20 flex items-center gap-3 border-b border-borde bg-panel px-4 py-3 md:hidden">
-            <button class="rounded p-1 hover:bg-panel-alto" x-on:click="menu = true" aria-label="Abrir menú">
-                <x-icono nombre="menu" />
-            </button>
-            <span class="grid size-7 place-items-center rounded bg-sula text-xs font-bold text-white">S</span>
-            <span class="font-semibold tracking-[0.18em]">SULA</span>
-        </header>
-        <main class="flex-1 px-4 py-6 md:px-8 lg:px-10 lg:py-8">
-            {{ $slot }}
-        </main>
+    {{-- ---------- Contenido ---------- --}}
+    <main class="mx-auto max-w-[1440px] px-4 pt-6 pb-12 sm:px-6 lg:px-8 lg:pt-8">
+        @if (session('aviso'))
+            <div class="aviso-alerta mb-5">{{ session('aviso') }}</div>
+        @endif
+        {{ $slot }}
+    </main>
+
+    {{-- ---------- Celular: las 4 pestañas en una barra fija abajo ---------- --}}
+    <nav class="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-borde bg-white md:hidden" aria-label="Módulos">
+        @foreach ($modulos as [$ruta, $nombre, $icono, $patron])
+            <a href="{{ route($ruta) }}" wire:navigate @class([
+                'flex flex-col items-center gap-1 px-1 py-2.5 text-center text-sm font-medium leading-tight',
+                'text-rojo' => $activo($patron),
+                'text-texto-2' => ! $activo($patron),
+            ]) @if ($activo($patron)) aria-current="page" @endif>
+                <x-icono :nombre="$icono" class="size-6" /> {{ $nombre }}
+            </a>
+        @endforeach
+    </nav>
+
+    {{-- ---------- Buscar (botón Buscar o Ctrl+K): planos, matrices y pedidos ---------- --}}
+    <div class="fixed inset-0 z-50 flex items-start justify-center bg-negro/40 p-4 pt-[12vh]" x-show="buscar" x-transition.opacity x-cloak>
+        <form action="{{ route('buscar') }}" method="GET" class="w-full max-w-xl rounded-caja bg-white p-4 shadow-flota" x-on:click.outside="buscar = false">
+            <label for="buscar-q" class="etiqueta">Buscar plano, matriz o pedido</label>
+            <div class="flex gap-2">
+                <input id="buscar-q" name="q" x-ref="q" class="campo" placeholder="Clave, nombre o número de pedido (ej. 2-1-0072)" autocomplete="off">
+                <button class="boton-rojo">Buscar</button>
+            </div>
+            <p class="pt-2 text-sm text-texto-2">Enter para buscar · Esc para cerrar</p>
+        </form>
     </div>
 </div>
 </body>

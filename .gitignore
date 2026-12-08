@@ -28,3 +28,6 @@ Thumbs.db
 
 # Precios reales de SULA: NUNCA se suben
 /datos-privados/
+
+# Cola local de cada máquina (SQLite)
+/database/cola.sqlite*

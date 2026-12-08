@@ -5,9 +5,11 @@ namespace App\Planos;
 use App\Ia\ErrorIa;
 use App\Ia\Groq;
 use App\Models\Despiece;
+use App\Models\DespiecePiezaProceso;
 use App\Models\Material;
 use App\Models\MaterialAlias;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * Lee un plano con la IA y deja el resultado en el despiece (estado BORRADOR).
@@ -44,13 +46,15 @@ class LectorPlano
 
         foreach ($lotes as $n => $paginas) {
             $rango = self::rango($paginas);
-            $avance('Leyendo texto, páginas '.$rango.' de '.$total.' ('.($n + 1).'/'.count($lotes).')…');
+            $paso = 'Leyendo texto, páginas '.$rango.' de '.$total.' ('.($n + 1).'/'.count($lotes).')';
+            $avance($paso.'…');
             $crudo = Groq::json(
                 config('sula.groq.modelo_texto'),
                 Prompts::sistema(),
                 Prompts::texto($rango, self::unirTextos($textos, $paginas), $total),
                 [],
                 ['despiece_id' => $despiece->id, 'paso' => 'TEXTO', 'paginas' => $rango],
+                fn (string $espera) => $avance($paso.' · '.$espera),   // la pantalla ve que sigue vivo
             );
             $doc = Normalizador::fusionar($doc, Normalizador::normalizar($crudo));
         }
@@ -61,13 +65,15 @@ class LectorPlano
             $grupos = array_chunk(range(1, $total), $porLote);
             foreach ($grupos as $n => $paginas) {
                 $rango = self::rango($paginas);
-                $avance('Revisando dibujos, páginas '.$rango.' de '.$total.' ('.($n + 1).'/'.count($grupos).')…');
+                $paso = 'Revisando dibujos, páginas '.$rango.' de '.$total.' ('.($n + 1).'/'.count($grupos).')';
+                $avance($paso.'…');
                 $crudo = Groq::json(
                     config('sula.groq.modelo_vision'),
                     Prompts::sistema(),
                     Prompts::dibujos($rango, mb_substr(self::unirTextos($textos, $paginas), 0, 1500), Prompts::resumenBorrador($doc, 2500)),
                     array_map(fn ($p) => $pdf->imagenBase64($p), $paginas),
                     ['despiece_id' => $despiece->id, 'paso' => 'DIBUJOS', 'paginas' => $rango],
+                    fn (string $espera) => $avance($paso.' · '.$espera),
                 );
                 $doc = Normalizador::fusionar($doc, Normalizador::normalizar($crudo));
             }
@@ -96,7 +102,24 @@ class LectorPlano
     /** Reemplaza los subensambles y piezas de un despiece. */
     public static function guardarEstructura(Despiece $despiece, array $subensambles): void
     {
-        $despiece->subensambles()->delete(); // las piezas se borran en cascada
+        // Las "X" de procesos (Matriz corte) se guardan por subensamble + descripción para volver a ponerlas
+        $llave = fn (string $sub, string $desc) => LectorSinIa::llave($sub).'|'.LectorSinIa::llave($desc);
+        $procesos = [];
+        $porDescripcion = [];
+        if (Schema::hasTable('despiece_pieza_procesos')) {
+            foreach ($despiece->subensambles()->with('piezas.procesos')->get() as $s) {
+                foreach ($s->piezas as $p) {
+                    $lista = $p->procesos->map(fn ($pp) => ['proceso_id' => $pp->proceso_id, 'segundos_por_pieza' => $pp->segundos_por_pieza])->all();
+                    if ($lista) {
+                        $procesos[$llave($s->nombre, $p->descripcion)] = $lista;
+                        $porDescripcion[LectorSinIa::llave($p->descripcion)][] = $lista;
+                    }
+                }
+            }
+        }
+
+        $despiece->subensambles()->delete(); // las piezas (y sus procesos) se borran en cascada
+        $reponer = [];
         foreach (array_values($subensambles) as $i => $s) {
             $sub = $despiece->subensambles()->create([
                 'orden' => $i + 1,
@@ -106,7 +129,7 @@ class LectorPlano
                 'notas' => trim((string) ($s['notas'] ?? '')) ?: null,
             ]);
             foreach (array_values($s['piezas']) as $j => $p) {
-                $sub->piezas()->create([
+                $pieza = $sub->piezas()->create([
                     'orden' => $j + 1,
                     'descripcion' => trim($p['descripcion']),
                     'material_texto' => trim((string) ($p['material_texto'] ?? '')) ?: null,
@@ -120,12 +143,22 @@ class LectorPlano
                     'notas' => trim((string) ($p['notas'] ?? '')) ?: null,
                     'avisos' => $p['avisos'] ?? [],
                 ]);
+                // Mismo subensamble y descripción; si se cambió de subensamble, por descripción cuando no hay duda
+                $lista = $procesos[$llave($sub->nombre, $pieza->descripcion)]
+                    ?? (count($porDescripcion[LectorSinIa::llave($pieza->descripcion)] ?? []) === 1 ? $porDescripcion[LectorSinIa::llave($pieza->descripcion)][0] : []);
+                foreach ($lista as $pp) {
+                    $reponer[] = ['pieza_id' => $pieza->id] + $pp;
+                }
             }
+        }
+        if ($reponer) {
+            DespiecePiezaProceso::query()->insert($reponer);
         }
     }
 
     /**
      * Diccionario para reconocer materiales: clave del catálogo (M05) y alias (MELAMINA ROBLE (SMA) 15MM).
+     *
      * @return array{0: array<string,int>, 1: array<int,array>}
      */
     public static function catalogo(): array

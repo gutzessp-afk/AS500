@@ -14,6 +14,7 @@ use BaconQrCode\Renderer\RendererStyle\RendererStyle;
 use BaconQrCode\Writer;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Throwable;
 
 /**
@@ -46,7 +47,7 @@ class DespiecePdfController
             'cantidad' => (string) $s->cantidad,
             'pagina' => $s->pagina,
             'piezas' => $s->piezas->map(fn ($p) => $p->only(['descripcion', 'material_texto', 'material_id', 'cantidad',
-                'largo_mm', 'ancho_mm', 'perimetro_pintable_mm', 'caras_pintables', 'notas', 'avisos']))->all(),
+                'largo_mm', 'ancho_mm', 'perimetro_pintable_mm', 'caras_pintables', 'pagina', 'notas', 'avisos']))->all(),
         ])->all();
         $catalogo = MaterialVista::whereIn('id', $d->piezas()->pluck('despiece_piezas.material_id')->filter())
             ->get()
@@ -82,7 +83,8 @@ class DespiecePdfController
                 'origen' => match ($d->origen) {
                     'IA' => 'Leído con IA'.($d->con_dibujos ? ' (texto y dibujos)' : ' (texto del plano)'),
                     'MANUAL' => 'Capturado a mano',
-                    default => 'Copia de otra versión',
+                    'LECTOR' => 'Leído del plano sin IA (tablas y cuadro de datos)',
+                    default => isset($d->datos['copiado_de']) ? 'Copiado de '.$d->datos['copiado_de'] : 'Copia de otra versión',
                 },
                 'pedido' => $pedido ?: null,
                 'entrega' => $entrega,
@@ -97,7 +99,7 @@ class DespiecePdfController
         ];
 
         // Carta horizontal: las tablas caben a lo ancho
-        $pdf = Pdf::loadView('pdf.despiece', $vars)->setPaper('letter', 'landscape');
+        $pdf = Pdf::loadView('pdf.despiece-plano', $vars)->setPaper('letter', 'landscape');
         $pdf->render();
 
         // "Página X de Y": se escribe al final, cuando dompdf ya sabe cuántas hojas son
@@ -116,7 +118,7 @@ class DespiecePdfController
     /** QR (SVG en base64) que abre el plano en el sistema. Sin GD ni Imagick. */
     private function qr(string $url): string
     {
-        $svg = (new Writer(new ImageRenderer(new RendererStyle(200, 0), new SvgImageBackEnd())))->writeString($url);
+        $svg = (new Writer(new ImageRenderer(new RendererStyle(200, 0), new SvgImageBackEnd)))->writeString($url);
 
         return 'data:image/svg+xml;base64,'.base64_encode($svg);
     }
@@ -136,13 +138,13 @@ class DespiecePdfController
     {
         [$ancho, $alto] = $miniatura ? (getimagesizefromstring(base64_decode(explode(',', $miniatura)[1])) ?: [4, 3]) : [4, 3];
 
-        return min(104, 88 * $ancho / $alto);
+        return min(100, 64 * $ancho / $alto);   // ~64 mm de alto: cabe junto a los indicadores
     }
 
     private function fecha(mixed $v): ?string
     {
         try {
-            return $v ? \Illuminate\Support\Carbon::parse((string) $v)->locale('es')->isoFormat('D MMM YYYY') : null;
+            return $v ? Carbon::parse((string) $v)->locale('es')->isoFormat('D MMM YYYY') : null;
         } catch (Throwable) {
             return null;
         }

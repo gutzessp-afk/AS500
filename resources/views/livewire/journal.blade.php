@@ -1,4 +1,4 @@
-<section class="mx-auto max-w-6xl">
+<section class="mx-auto max-w-7xl">
     <x-encabezado area="Sistema" titulo="Historial de cambios"
         descripcion="Cada alta, cambio o baja queda registrada aquí con quién la hizo y cuándo. Este registro no se puede editar ni borrar.">
         <x-slot:acciones>
@@ -11,7 +11,7 @@
         </x-slot:acciones>
     </x-encabezado>
 
-    <div class="mt-6 overflow-x-auto border border-borde">
+    <div class="tarjeta overflow-x-auto">
         <table class="w-full text-left text-sm">
             <thead class="tabla-cabecera">
                 <tr>
@@ -24,16 +24,16 @@
                     <th class="px-4 py-3">Cambio</th>
                 </tr>
             </thead>
-            <tbody class="cifras divide-y divide-borde font-mono text-xs">
+            <tbody class="cifras divide-y divide-borde text-[13px]">
                 @forelse ($eventos as $e)
-                    <tr class="hover:bg-panel" wire:key="evento-{{ $e->id }}">
+                    <tr class="hover:bg-panel-alto/50" wire:key="evento-{{ $e->id }}">
                         <td class="px-4 py-3 text-tenue">{{ $e->id }}</td>
                         <td class="px-4 py-3 whitespace-nowrap">{{ $e->ocurrido_en->format('d/m/y H:i:s') }}</td>
                         <td class="px-4 py-3">{{ $e->tabla }}</td>
-                        <td @class(['px-4 py-3 font-semibold',
-                            'text-ok' => $e->operacion === 'INSERT',
-                            'text-alerta' => $e->operacion === 'UPDATE',
-                            'text-sula' => $e->operacion === 'DELETE'])>{{ $e->operacion }}</td>
+                        <td class="px-4 py-3">
+                            @php([$txt, $col] = ['INSERT' => ['Alta', 'text-ok'], 'UPDATE' => ['Cambio', 'text-sula'], 'DELETE' => ['Baja', 'text-peligro']][$e->operacion] ?? [$e->operacion, 'text-tenue'])
+                            <span class="chip {{ $col }}">{{ $txt }}</span>
+                        </td>
                         <td class="px-4 py-3">{{ $e->registro_id ?? '—' }}</td>
                         <td class="px-4 py-3 text-tenue">{{ $e->usuario ?? 'sistema' }}</td>
                         <td class="max-w-md px-4 py-3">

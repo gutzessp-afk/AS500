@@ -5,7 +5,7 @@
     $estilos = [
         'VERDE' => ['bg-ok', 'Confiable'],
         'AMARILLO' => ['bg-alerta', 'Revisar'],
-        'ROJO' => ['bg-sula', 'En riesgo'],
+        'ROJO' => ['bg-peligro', 'En riesgo'],
     ];
 @endphp
 

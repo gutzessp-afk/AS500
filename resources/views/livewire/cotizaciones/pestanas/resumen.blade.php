@@ -14,14 +14,14 @@
     $niveles = [
         'VERDE' => ['border-ok/40 text-ok', 'Precio confiable'],
         'AMARILLO' => ['border-alerta/40 text-alerta', 'Revisa antes de enviar'],
-        'ROJO' => ['border-sula/50 text-sula', 'Precio en riesgo'],
+        'ROJO' => ['border-peligro/50 text-peligro', 'Precio en riesgo'],
     ];
     [$claseNivel, $tituloNivel] = $niveles[$r['riesgo']['nivel']];
     $p = $r['parametros'];
 @endphp
 <div class="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
     <div class="space-y-6">
-        <section class="border border-borde bg-panel p-5">
+        <section class="tarjeta p-5">
             <p class="etiqueta">Composición del precio de venta (por mueble)</p>
             <div class="mt-3 flex h-8 w-full overflow-hidden">
                 @foreach ($composicion as [$nombre, $valor, $clase])
@@ -31,7 +31,7 @@
             <div class="cifras mt-4 grid grid-cols-2 gap-x-6 gap-y-2 font-mono text-sm sm:grid-cols-4">
                 @foreach ($composicion as [$nombre, $valor, $clase])
                     <div>
-                        <p class="flex items-center gap-2 text-[10px] tracking-widest text-tenue uppercase"><span class="h-2 w-2 {{ $clase }}"></span>{{ $nombre }}</p>
+                        <p class="flex items-center gap-2 text-xs text-tenue uppercase"><span class="h-2 w-2 {{ $clase }}"></span>{{ $nombre }}</p>
                         <p class="mt-1">{{ F::dinero($valor) }}</p>
                         <p class="text-xs text-tenue">{{ round($valor / $precio * 100, 1) }}%</p>
                     </div>
@@ -39,7 +39,7 @@
             </div>
         </section>
 
-        <section class="border border-borde bg-panel p-5">
+        <section class="tarjeta p-5">
             <p class="etiqueta">Materiales por categoría</p>
             <div class="mt-3 space-y-3">
                 @foreach ($r['categorias'] as $cat)
@@ -54,12 +54,12 @@
         </section>
 
         <section class="border p-5 {{ $claseNivel }}">
-            <p class="font-mono text-[10px] tracking-widest uppercase">Riesgo · {{ $r['riesgo']['nivel'] }}</p>
+            <p class="font-mono text-[10px] uppercase">Riesgo · {{ $r['riesgo']['nivel'] }}</p>
             <p class="mt-1 text-lg font-semibold text-texto">{{ $tituloNivel }}</p>
             <div class="cifras mt-3 grid grid-cols-3 gap-4 font-mono text-sm text-texto">
-                <div><p class="text-[10px] tracking-widest text-tenue">CONFIANZA BAJA</p><p class="mt-1">{{ F::dinero($r['riesgo']['monto_confianza_baja']) }}</p></div>
-                <div><p class="text-[10px] tracking-widest text-tenue">PRECIOS VENCIDOS</p><p class="mt-1">{{ F::dinero($r['riesgo']['monto_vencido']) }}</p></div>
-                <div><p class="text-[10px] tracking-widest text-tenue">% DE MATERIALES</p><p class="mt-1">{{ F::pct($r['riesgo']['pct_materiales']) }}</p></div>
+                <div><p class="text-xs text-tenue">Confianza baja</p><p class="mt-1">{{ F::dinero($r['riesgo']['monto_confianza_baja']) }}</p></div>
+                <div><p class="text-xs text-tenue">Precios vencidos</p><p class="mt-1">{{ F::dinero($r['riesgo']['monto_vencido']) }}</p></div>
+                <div><p class="text-xs text-tenue">% de materiales</p><p class="mt-1">{{ F::pct($r['riesgo']['pct_materiales']) }}</p></div>
             </div>
             @if ($r['avisos'] || $r['riesgo']['motivos'])
                 <ul class="mt-4 space-y-1 text-sm">
@@ -72,7 +72,7 @@
     </div>
 
     <div class="space-y-6">
-        <section class="border border-borde bg-panel p-5">
+        <section class="tarjeta p-5">
             <p class="etiqueta">Precio</p>
             <dl class="cifras mt-2 space-y-2 font-mono text-sm">
                 <div class="flex justify-between"><dt class="text-tenue">Costo total</dt><dd>{{ F::dinero($s['costo_total']) }}</dd></div>
@@ -88,7 +88,7 @@
             </dl>
         </section>
 
-        <section class="border border-borde bg-panel p-5">
+        <section class="tarjeta p-5">
             <p class="etiqueta">Cómo se calculó</p>
             <p class="text-sm">{{ $origen }}</p>
             <dl class="cifras mt-3 space-y-1 font-mono text-xs">

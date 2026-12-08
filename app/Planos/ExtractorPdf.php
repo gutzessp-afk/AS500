@@ -36,6 +36,22 @@ class ExtractorPdf
         return trim(preg_replace("/\n{3,}/", "\n\n", $t));
     }
 
+    /**
+     * Palabras de una página con su posición (pdftotext -bbox), para leer tablas y el cuadro de datos sin IA.
+     *
+     * @return list<array{t: string, x0: float, y0: float, x1: float, y1: float}>
+     */
+    public function palabras(int $pagina): array
+    {
+        $xml = $this->correr(['pdftotext', '-bbox', '-f', $pagina, '-l', $pagina, $this->ruta, '-']);
+        preg_match_all('/<word xMin="([\d.]+)" yMin="([\d.]+)" xMax="([\d.]+)" yMax="([\d.]+)">(.*?)<\/word>/u', $xml, $m, PREG_SET_ORDER);
+
+        return array_map(fn ($w) => [
+            't' => html_entity_decode($w[5], ENT_QUOTES | ENT_HTML5, 'UTF-8'),
+            'x0' => (float) $w[1], 'y0' => (float) $w[2], 'x1' => (float) $w[3], 'y1' => (float) $w[4],
+        ], $m);
+    }
+
     /** Imagen JPEG de una página (lado mayor 1600 px por defecto), en base64 (para la IA o la miniatura del PDF). */
     public function imagenBase64(int $pagina, int $ladoMayor = 1600): string
     {

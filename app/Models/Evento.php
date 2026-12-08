@@ -11,7 +11,7 @@ class Evento extends Model
 
     public $timestamps = false;
 
-    protected $guarded = ['*']; // el journal solo lo escribe PostgreSQL
+    protected $guarded = ['*']; // el journal solo lo escriben los triggers de auditoría
 
     protected function casts(): array
     {
@@ -31,6 +31,7 @@ class Evento extends Model
                 $lista[] = $campo.': '.json_encode($viejo, JSON_UNESCAPED_UNICODE).' → '.json_encode($nuevo, JSON_UNESCAPED_UNICODE);
             }
         }
+
         return $lista;
     }
 }

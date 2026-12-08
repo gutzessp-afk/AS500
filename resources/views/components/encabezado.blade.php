@@ -1,35 +1,24 @@
-{{-- Encabezado de cada pantalla: dónde estás, qué es y qué puedes hacer.
+{{-- Encabezado de las pantallas anteriores a v0.6. Por dentro dibuja lo mismo que <x-titulo>
+     (título grande + botones) y conserva el plegable "¿Cómo se usa esta pantalla?".
      Uso:
      <x-encabezado area="Producción" titulo="Planos y despiece" descripcion="…">
          <x-slot:acciones> <button class="boton-primario">…</button> </x-slot:acciones>
          <x-slot:ayuda> <li>Paso 1…</li> <li>Paso 2…</li> </x-slot:ayuda>
      </x-encabezado> --}}
-@props(['area' => null, 'titulo', 'descripcion' => null])
+@props(['area' => null, 'titulo', 'descripcion' => null, 'atras' => true])
 
-<header class="mb-6">
-    <div class="flex flex-wrap items-start justify-between gap-4">
-        <div class="min-w-0">
-            @if ($area)
-                <p class="text-xs font-medium tracking-wide text-sula uppercase">{{ $area }}</p>
-            @endif
-            <h1 class="mt-1 text-2xl font-semibold tracking-tight sm:text-3xl">{{ $titulo }}</h1>
-            @if ($descripcion)
-                <p class="mt-1.5 max-w-2xl text-sm text-tenue">{{ $descripcion }}</p>
-            @endif
-        </div>
-        @isset($acciones)
-            <div class="flex flex-wrap items-center gap-2">{{ $acciones }}</div>
-        @endisset
-    </div>
+<div class="mb-7">
+    <x-titulo :titulo="$titulo" :texto="$descripcion" :atras="$atras" class="mb-0">
+        {{ $acciones ?? '' }}
+    </x-titulo>
 
     {{-- "¿Cómo se usa?": plegable, para la gente que entra por primera vez --}}
     @isset($ayuda)
-        <details class="group mt-4 max-w-3xl rounded-lg border border-borde bg-panel px-4 py-2.5 text-sm">
-            <summary class="flex cursor-pointer list-none items-center gap-2 font-medium text-tenue select-none hover:text-texto">
+        <details class="group mt-3 sm:pl-[72px]">
+            <summary class="inline-flex cursor-pointer list-none items-center gap-1.5 text-[13px] text-tenue select-none hover:text-sula">
                 <x-icono nombre="ayuda" class="size-4" /> ¿Cómo se usa esta pantalla?
-                <x-icono nombre="flecha" class="ml-auto size-4 transition group-open:rotate-90" />
             </summary>
-            <ol class="mt-3 mb-1 list-decimal space-y-1.5 pl-5 text-tenue marker:text-sula">{{ $ayuda }}</ol>
+            <ol class="mt-3 max-w-3xl list-decimal space-y-1.5 rounded-2xl border border-borde bg-white py-3 pr-4 pl-9 text-sm text-tenue marker:font-medium marker:text-sula">{{ $ayuda }}</ol>
         </details>
     @endisset
-</header>
+</div>

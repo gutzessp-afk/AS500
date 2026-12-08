@@ -4,9 +4,10 @@ namespace App\Jobs;
 
 use App\Models\Despiece;
 use App\Planos\LectorPlano;
+use App\Support\Journal;
+use App\Support\Tablero;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
-use Illuminate\Support\Facades\DB;
 use Throwable;
 
 /**
@@ -18,8 +19,12 @@ class LeerPlano implements ShouldQueue
 {
     use Queueable;
 
-    /** Máximo 15 minutos (planos grandes + esperas por el límite de Groq). */
-    public int $timeout = 900;
+    /**
+     * Máximo 30 minutos (planos grandes + esperas por el límite de Groq).
+     * OJO: DB_QUEUE_RETRY_AFTER en el .env debe ser MAYOR (2000), si no Laravel cree
+     * que el trabajo murió y lo marca como fallido mientras todavía corre.
+     */
+    public int $timeout = 1800;
 
     /** Un solo intento: si falla, el usuario decide si lo vuelve a leer. */
     public int $tries = 1;
@@ -29,7 +34,7 @@ class LeerPlano implements ShouldQueue
     public function handle(): void
     {
         // En la cola no pasa el middleware: firmamos el journal a mano
-        DB::statement("SELECT set_config('app.usuario', ?, false)", ['ia-groq']);
+        Journal::firmar('ia-groq');
 
         $despiece = Despiece::with('plano')->find($this->despieceId);
         if (! $despiece || $despiece->estado !== 'LEYENDO') {
@@ -52,5 +57,6 @@ class LeerPlano implements ShouldQueue
             'progreso' => null,
             'error' => 'La lectura se detuvo: '.mb_substr($e?->getMessage() ?? 'tiempo agotado', 0, 900),
         ]);
+        Tablero::olvidar();
     }
 }

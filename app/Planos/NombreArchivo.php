@@ -23,7 +23,7 @@ final class NombreArchivo
         $limpio = preg_replace('/[\s_-]*\bREV[\s._-]*\d{1,3}\b/i', '', $limpio);
         $limpio = preg_replace('/[\s_]+/', ' ', $limpio);
 
-        return mb_strtoupper(trim($limpio, " -_."));
+        return mb_strtoupper(trim($limpio, ' -_.'));
     }
 
     public static function revision(string $nombre): string

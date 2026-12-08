@@ -1,57 +1,54 @@
-<div class="mx-auto max-w-6xl" wire:poll.30s>
-    <x-encabezado titulo="Bienvenido a SULA Core"
-        descripcion="El sistema de SULA para pasar del plano al precio: planos y despiece, cotizaciones y catálogo de materiales en un solo lugar." />
+@php
+    use App\Matriz\CalculoMatriz;
+    $hora = (int) now()->format('G');
+    $saludo = $hora < 12 ? 'Buenos días' : ($hora < 19 ? 'Buenas tardes' : 'Buenas noches');
+@endphp
 
-    @unless ($bd)
-        <div class="aviso-error mb-6">No hay conexión con la base de datos. Revisa que Docker esté corriendo (<span class="font-mono">docker compose up -d</span>).</div>
-    @endunless
+<div wire:poll.60s>
+    <x-titulo :titulo="$saludo.', '.ucfirst(config('sula.usuario'))" texto="Esto es lo que hay que hacer hoy.">
+        <a href="{{ route('pedidos.subir') }}" wire:navigate class="boton-rojo"><x-icono nombre="subir" class="size-5" /> Subir pedido</a>
+    </x-titulo>
 
-    {{-- Las áreas del sistema, explicadas: cada tarjeta lleva a su pantalla --}}
-    <p class="mb-3 text-sm font-medium text-tenue">¿Qué quieres hacer?</p>
-    <div class="grid gap-4 md:grid-cols-2">
-        @foreach ([
-            ['produccion', 'carpeta', 'Producción', 'Planos y despiece', 'Busca un plano por su clave, súbelo o crea carpetas en Drive, y saca su despiece (subensambles y piezas) con la IA.', $planos, 'planos'],
-            ['cotizaciones', 'cotizacion', 'Ventas', 'Cotizaciones', 'Calcula el precio de un mueble a partir de su despiece: materiales, mano de obra, overhead y margen. Al enviarla, los precios se congelan.', $borradores, 'en borrador'],
-            ['materiales', 'material', 'Catálogo', 'Materiales', 'La lista de materiales que usa SULA (lámina, tubo, melamina, herrajes) con su precio vigente y su historial.', $materiales, 'activos'],
-            ['journal', 'historial', 'Sistema', 'Historial de cambios', 'Todo lo que se cambia queda registrado: quién, qué y cuándo. Nada se puede borrar del historial.', $eventosHoy, 'cambios hoy'],
-        ] as [$ruta, $icono, $area, $nombre, $texto, $numero, $unidad])
-            <a href="{{ route($ruta) }}" wire:navigate
-               class="tarjeta group flex gap-4 p-5 transition hover:border-sula/40 hover:shadow-md">
-                <span class="grid size-11 shrink-0 place-items-center rounded-lg bg-sula-suave text-sula">
-                    <x-icono :nombre="$icono" class="size-6" />
-                </span>
-                <span class="min-w-0 flex-1">
-                    <span class="text-xs font-medium tracking-wide text-tenue uppercase">{{ $area }}</span>
-                    <span class="mt-0.5 flex items-center gap-2 text-lg font-semibold group-hover:text-sula">
-                        {{ $nombre }} <x-icono nombre="flecha" class="size-4 opacity-0 transition group-hover:opacity-100" />
-                    </span>
-                    <span class="mt-1 block text-sm text-tenue">{{ $texto }}</span>
-                    <span class="cifras mt-3 block text-sm"><b class="text-xl">{{ number_format($numero) }}</b> <span class="text-tenue">{{ $unidad }}</span></span>
-                </span>
-            </a>
-        @endforeach
+    {{-- Tres números que importan; cada tarjeta lleva a su lista ya filtrada --}}
+    <div class="grid gap-4 sm:grid-cols-3">
+        <a href="{{ route('pedidos', ['estado' => 'LIBERADO']) }}" wire:navigate class="caja block p-5 hover:border-texto-2/40">
+            <p class="text-base font-medium text-texto-2">Pedidos en producción</p>
+            <p class="cifras mt-2 text-4xl font-semibold">{{ $numeros['produccion'] }}</p>
+            <p @class(['mt-2 text-base', 'font-semibold text-rojo' => $numeros['atrasados'] > 0, 'text-texto-2' => ! $numeros['atrasados']])>
+                {{ $numeros['atrasados'] ? ($numeros['atrasados'] === 1 ? '1 atrasado' : $numeros['atrasados'].' atrasados') : 'Ninguno atrasado' }}
+            </p>
+        </a>
+        <a href="{{ route('pedidos', ['estado' => 'LIBERADO']) }}" wire:navigate class="caja block p-5 hover:border-texto-2/40">
+            <p class="text-base font-medium text-texto-2">Horas de trabajo pendientes</p>
+            <p class="cifras mt-2 text-4xl font-semibold">{{ CalculoMatriz::horas($numeros['horas']) }}</p>
+            <p class="mt-2 text-base text-texto-2">≈ {{ $numeros['turnos'] }} turnos de {{ config('sula.horas_por_turno') }} h</p>
+        </a>
+        <a href="{{ route('matrices', ['estado' => 'revisar']) }}" wire:navigate class="caja block p-5 hover:border-texto-2/40">
+            <p class="text-base font-medium text-texto-2">Matrices por revisar</p>
+            <p class="cifras mt-2 text-4xl font-semibold">{{ $numeros['por_revisar'] }}</p>
+            <p class="mt-2 text-base font-medium">Ver →</p>
+        </a>
     </div>
 
-    {{-- El camino completo, para que se entienda cómo se conectan los módulos --}}
-    <div class="tarjeta mt-6 p-5">
-        <p class="text-sm font-medium">Cómo se conecta todo</p>
-        <ol class="mt-3 grid gap-3 text-sm sm:grid-cols-4">
-            @foreach ([
-                ['1', 'Plano', 'Está en Drive o lo subes en Producción.'],
-                ['2', 'Despiece', 'La IA lo propone; tú lo revisas y apruebas.'],
-                ['3', 'Cotización', 'Con un clic, con los precios del catálogo.'],
-                ['4', 'Envío', 'Se congela el precio y queda su historial.'],
-            ] as [$n, $paso, $detalle])
-                <li class="flex gap-3">
-                    <span class="grid size-7 shrink-0 place-items-center rounded-full bg-sula text-xs font-semibold text-white">{{ $n }}</span>
-                    <span><b>{{ $paso }}</b><span class="block text-tenue">{{ $detalle }}</span></span>
-                </li>
-            @endforeach
-        </ol>
-    </div>
+    {{-- Pedidos sin terminar --}}
+    <section class="mt-8">
+        <div class="mb-3 flex flex-wrap items-center gap-3">
+            <h2 class="mr-auto text-xl font-semibold">Pedidos</h2>
+            <input type="search" wire:model.live.debounce.300ms="buscar" class="campo w-72 max-w-full" placeholder="Buscar cliente o pedido…" aria-label="Buscar cliente o pedido">
+            <select wire:model.live="estado" class="campo w-48" aria-label="Estado">
+                <option value="">Todos sin terminar</option>
+                <option value="NUEVO">Nuevo</option>
+                <option value="LIBERADO">En producción</option>
+                <option value="ATRASADO">Atrasado</option>
+            </select>
+        </div>
 
-    <p class="mt-6 text-xs text-tenue">
-        Base de datos: <b @class(['text-ok' => $bd, 'text-sula' => ! $bd])>{{ $bd ? 'conectada' : 'sin conexión' }}</b>
-        · Versión {{ config('sula.version') }} · Entorno {{ app()->environment() }}
-    </p>
+        @if (! $hayPedidos)
+            <x-vacio texto="Todavía no hay pedidos. Sube el PDF de un pedido para empezar.">
+                <a href="{{ route('pedidos.subir') }}" wire:navigate class="boton">Subir pedido</a>
+            </x-vacio>
+        @else
+            @include('livewire.pedidos._tabla', ['pedidos' => $pedidos])
+        @endif
+    </section>
 </div>

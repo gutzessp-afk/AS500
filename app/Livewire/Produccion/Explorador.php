@@ -2,15 +2,17 @@
 
 namespace App\Livewire\Produccion;
 
+use App\Jobs\SincronizarPlanosJob;
 use App\Models\Carpeta;
 use App\Models\ConexionGoogle;
 use App\Models\Configuracion;
-use App\Models\IaLlamada;
 use App\Models\Plano;
 use App\Planos\AlmacenPdf;
+use App\Planos\DespieceAutomatico;
 use App\Planos\Fuentes\Fuente;
 use App\Planos\NombreArchivo;
 use App\Planos\Sincronizador;
+use App\Support\Tablero;
 use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Title;
@@ -27,7 +29,7 @@ use Throwable;
  *   - Ver el estado del despiece de cada plano.
  * A propósito no hay borrar, renombrar ni mover.
  */
-#[Title('Planos y despiece')]
+#[Title('Planos')]
 class Explorador extends Component
 {
     use WithFileUploads; // permite <input type="file" wire:model="archivos">
@@ -42,6 +44,9 @@ class Explorador extends Component
     #[Url]
     public string $filtro = '';   // '', SIN, BORRADOR, APROBADO
 
+    #[Url]
+    public string $vista = 'lista';   // lista o cuadricula
+
     // Crear carpeta
     public bool $creandoCarpeta = false;
 
@@ -51,6 +56,9 @@ class Explorador extends Component
     public array $archivos = [];
 
     public array $resultados = [];   // [['nombre', 'ok' => bool, 'mensaje']]
+
+    /** Cuántos planos se pintan: de 50 en 50 ("Mostrar 50 más"), nunca los 1,096 de golpe. */
+    public int $mostrar = 50;
 
     public ?string $mensaje = null;
 
@@ -69,8 +77,11 @@ class Explorador extends Component
     #[Computed]
     public function conexion(): ?ConexionGoogle
     {
-        return ConexionGoogle::actual();
+        // Se recuerda también cuando es null (si no, #[Computed] vuelve a consultar en cada uso)
+        return ($this->conexionLeida ??= [ConexionGoogle::actual()])[0];
     }
+
+    private ?array $conexionLeida = null;
 
     /** ¿Se puede crear carpetas y subir desde aquí? */
     #[Computed]
@@ -109,7 +120,8 @@ class Explorador extends Component
         return Plano::query()
             ->where('activo', true)
             ->with(['aprobado', 'ultimo'])
-            ->when(! $this->buscando(), fn ($q) => $q->where('carpeta_id', $this->actual?->id))
+            // v0.7: la carpeta es un filtro (sin carpeta = todas); el buscador busca dentro de ella
+            ->when($this->actual, fn ($q) => $q->where('carpeta_id', $this->actual->id))
             ->when($this->buscando(), function ($q) {
                 // Cada palabra por separado: "vitrina 0072" encuentra "2-1-0072-0003 VITRINA…"
                 foreach (preg_split('/\s+/', trim($this->buscar)) as $palabra) {
@@ -122,21 +134,119 @@ class Explorador extends Component
             ->when($this->filtro === 'BORRADOR', fn ($q) => $q->whereDoesntHave('aprobado')->whereHas('despieces'))
             ->orderBy('clave')
             ->orderByDesc('revision')
-            ->limit(300)
+            ->limit($this->mostrar + 1)   // uno de más para saber si hay más
             ->get();
     }
 
+    /** Carpetas para el filtro "Carpeta ▾" (con su ruta completa). */
+    #[Computed]
+    public function carpetas()
+    {
+        return Tablero::recordar('explorador:carpetas', fn () => Carpeta::where('activo', true)->orderBy('ruta')->get(['id', 'ruta'])
+            ->map(fn ($c) => ['id' => $c->id, 'ruta' => $c->ruta])->all(), 600);
+    }
+
+    /** Estado del despiece de un plano en palabras de v0.7 (para <x-estado>). */
+    public static function estadoDespiece(Plano $p): string
+    {
+        if ($p->aprobado) {
+            return 'APROBADO';
+        }
+
+        return match ($p->ultimo?->estado) {
+            null, 'REEMPLAZADO' => 'SIN_DESPIECE',
+            'LEYENDO' => 'LEYENDO',
+            'ERROR' => 'ERROR',
+            default => 'SIN_APROBAR',
+        };
+    }
+
+    /** ¿Hay más planos de los que se están pintando? */
+    public function hayMas(): bool
+    {
+        return $this->planos->count() > $this->mostrar;
+    }
+
+    public function mostrarMas(): void
+    {
+        $this->mostrar = min($this->mostrar + 50, 1000);
+        unset($this->planos);
+    }
+
+    /** Al buscar, filtrar o cambiar de carpeta se vuelve a empezar con 50. */
+    public function updated(string $propiedad): void
+    {
+        if (in_array($propiedad, ['buscar', 'filtro', 'carpeta'], true)) {
+            $this->mostrar = 50;
+        }
+    }
+
+    /** Contadores de arriba: una sola consulta, guardada 60 s (Tablero::olvidar() la borra al cambiar algo). */
     #[Computed]
     public function resumen(): array
     {
-        $activos = Plano::where('activo', true);
+        $r = Tablero::recordar('explorador:resumen', fn () => (array) DB::selectOne(<<<'SQL'
+            SELECT count(*) AS planos,
+                   coalesce(sum(CASE WHEN EXISTS (SELECT 1 FROM despieces d WHERE d.plano_id = p.id AND d.estado = 'APROBADO') THEN 1 ELSE 0 END), 0) AS aprobados,
+                   coalesce(sum(CASE WHEN EXISTS (SELECT 1 FROM despieces d WHERE d.plano_id = p.id) THEN 1 ELSE 0 END), 0) AS con_despiece,
+                   (SELECT count(*) FROM carpetas c WHERE c.activo) AS carpetas
+            FROM planos p
+            WHERE p.activo
+            SQL));
+        [$total, $aprobados, $con] = [(int) $r['planos'], (int) $r['aprobados'], (int) $r['con_despiece']];
 
         return [
-            'planos' => (clone $activos)->count(),
-            'aprobados' => (clone $activos)->whereHas('aprobado')->count(),
-            'tokens_mes' => (int) IaLlamada::where('creado_en', '>=', now()->startOfMonth())->sum(DB::raw('tokens_entrada + tokens_salida')),
+            'planos' => $total,
+            'aprobados' => $aprobados,
+            'revision' => $con - $aprobados,
+            'sin' => $total - $con,
+            'carpetas' => (int) $r['carpetas'],
+            'tokens_mes' => Tablero::barra()['lector']['tokens'],
             'ultima_sync' => Configuracion::valor('planos_ultima_sync'),
         ];
+    }
+
+    /** Despiece automático: prendido, pendientes, plano en curso y último aviso. */
+    #[Computed]
+    public function auto(): array
+    {
+        return DespieceAutomatico::estado($this->resumen['sin']);
+    }
+
+    /** Estado de "Actualizar desde Drive" (en la fila, corriendo, listo o error). */
+    #[Computed]
+    public function sync(): array
+    {
+        return SincronizarPlanosJob::estado();
+    }
+
+    public function prenderAuto(): void
+    {
+        $this->limpiarAvisos();
+        DespieceAutomatico::activar();
+        $this->mensaje = 'Despiece automático prendido: el proceso de fondo va a leer los planos uno por uno, sin IA.';
+        unset($this->auto);
+    }
+
+    /** Permitir (o no) que la IA lea los planos que no traen tablas legibles. */
+    public function cambiarIaAuto(bool $si): void
+    {
+        $this->limpiarAvisos();
+        if ($si && ! config('sula.groq.api_key')) {
+            $this->error = 'Falta GROQ_API_KEY en el .env para poder usar la IA.';
+
+            return;
+        }
+        DespieceAutomatico::permitirIa($si);
+        unset($this->auto);
+    }
+
+    public function pausarAuto(): void
+    {
+        $this->limpiarAvisos();
+        DespieceAutomatico::pausar();
+        $this->mensaje = 'Despiece automático en pausa. El plano que se está leyendo termina normalmente.';
+        unset($this->auto);
     }
 
     private function buscando(): bool
@@ -150,22 +260,21 @@ class Explorador extends Component
     {
         $this->carpeta = $id;
         $this->buscar = '';
+        $this->mostrar = 50;
         $this->limpiarAvisos();
         unset($this->actual, $this->subcarpetas, $this->planos);
     }
 
     // ---------------- Sincronizar con Drive ----------------
 
+    /** Lo manda al proceso de fondo (como sula:planos): la pantalla no se traba esperando a Drive. */
     public function sincronizar(): void
     {
         $this->limpiarAvisos();
-        try {
-            $r = Sincronizador::sincronizar(Fuente::actual());
-            $this->mensaje = "Listo: {$r['carpetas']} carpetas y {$r['total']} PDFs revisados · {$r['nuevos']} nuevos · {$r['actualizados']} actualizados · {$r['retirados']} retirados.";
-        } catch (Throwable $e) {
-            $this->error = 'No se pudo sincronizar: '.$e->getMessage();
-        }
-        unset($this->subcarpetas, $this->planos, $this->resumen);
+        $this->mensaje = SincronizarPlanosJob::pedir()
+            ? 'Actualizando desde Drive en el proceso de fondo. Esta pantalla se pone al día sola.'
+            : 'Ya se está actualizando desde Drive.';
+        unset($this->sync);
     }
 
     // ---------------- Crear carpeta ----------------

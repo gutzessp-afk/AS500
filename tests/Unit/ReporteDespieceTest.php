@@ -109,4 +109,39 @@ class ReporteDespieceTest extends TestCase
         $this->assertSame('0048-0017', ReporteDespiece::prefijo('2-1-0048-0017', 7));
         $this->assertSame('P7', ReporteDespiece::prefijo('SULA - MODULO EXHIBIDOR', 7));
     }
+
+    public function test_espesor_por_calibre_o_material(): void
+    {
+        $this->assertSame('Cal 16 (1.52 mm)', ReporteDespiece::espesor('Lámina CRS cal 16'));
+        $this->assertSame('Cal 14 (1.90 mm)', ReporteDespiece::espesor('LAM CRS C-14 122 X 244'));
+        $this->assertSame('18 mm', ReporteDespiece::espesor('MDF NATURAL DE 18MM'));
+        $this->assertNull(ReporteDespiece::espesor('VARIOS'));
+    }
+
+    public function test_datos_especificos_de_cada_componente(): void
+    {
+        $subs = [['nombre' => 'PUERTA', 'cantidad' => '2', 'pagina' => 20, 'piezas' => [
+            ['descripcion' => 'FRENTE', 'material_texto' => 'LAMINA CRS CAL 16', 'material_id' => 3, 'cantidad' => '1',
+                'largo_mm' => '1000', 'ancho_mm' => '500', 'perimetro_pintable_mm' => '0', 'caras_pintables' => '2', 'pagina' => 21, 'avisos' => []],
+            ['descripcion' => 'BISAGRA PTA', 'material_texto' => 'LAM CRS C-14', 'material_id' => null, 'cantidad' => '2', 'avisos' => []],
+            ['descripcion' => 'TORNILLO 1/4', 'material_texto' => '', 'material_id' => null, 'cantidad' => '4', 'avisos' => []],
+        ]]];
+        $catalogo = [3 => ['clave' => 'M03', 'descripcion' => 'Lámina CRS cal 16', 'tipo' => 'AREA_KG', 'categoria' => 'METAL',
+            'presentacion' => 'Hoja 4×8', 'contenido' => '36.29', 'kg_m2' => '12.20']];
+        $r = ReporteDespiece::armar($subs, $catalogo, ['cantidad' => 5, 'prefijo' => 'X']);
+        [$frente, $bisagra, $tornillo] = $r['subs'][0]['piezas'];
+
+        $this->assertSame('1.1', $frente['item']);
+        $this->assertSame('1,000 × 500 × 1.52', $frente['medidas']);
+        $this->assertSame('0.5 m²', $frente['area']);
+        $this->assertSame('6.1 kg', $frente['peso']);             // 0.5 m² × 12.20 kg/m²
+        $this->assertSame('61 kg', $frente['peso_total']);        // × 2 puertas × 5 muebles
+        $this->assertSame('1 m²', $frente['pintura_m2']);         // 2 caras × 0.5 m²
+        $this->assertSame(21, $frente['pagina']);
+        $this->assertSame('Fabricado', $bisagra['tipo']);         // suena a herraje, pero es de lámina
+        $this->assertSame('Comprado', $tornillo['tipo']);
+        $this->assertSame('6.1 kg', $r['subs'][0]['peso']);
+        $this->assertSame(['TORNILLO 1/4'], array_column($r['comprados'], 'descripcion'));
+        $this->assertSame('40', $r['comprados'][0]['total']);     // 4 × 2 puertas × 5 muebles
+    }
 }

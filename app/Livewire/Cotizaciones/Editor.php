@@ -12,7 +12,6 @@ use App\Cotizaciones\Importador;
 use App\Models\Cliente;
 use App\Models\Cotizacion;
 use App\Models\Material;
-use Illuminate\Validation\Rule;
 use InvalidArgumentException;
 use Livewire\Attributes\Computed;
 use Livewire\Component;

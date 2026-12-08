@@ -2,14 +2,15 @@
 @props(['despiece' => null])
 @php
     [$texto, $clase] = match ($despiece?->estado) {
-        null => ['Sin despiece', 'border-borde text-tenue'],
-        'LEYENDO' => ['Leyendo…', 'border-alerta text-alerta animate-pulse'],
-        'BORRADOR' => ['En revisión', 'border-alerta text-alerta'],
-        'APROBADO' => ['Aprobado', 'border-ok text-ok'],
-        'ERROR' => ['Error de IA', 'border-sula text-sula'],
-        default => [$despiece->estado, 'border-borde text-tenue'],
+        null => ['Sin despiece', 'text-tenue'],
+        'LEYENDO' => ['Leyendo con IA', 'text-info'],
+        'BORRADOR' => ['En revisión', 'text-alerta'],
+        'APROBADO' => ['Aprobado', 'text-ok'],
+        'REEMPLAZADO' => ['Reemplazado', 'text-tenue'],
+        'ERROR' => ['Error de IA', 'text-peligro'],
+        default => [$despiece->estado, 'text-tenue'],
     };
 @endphp
 <span {{ $attributes->class(['chip', $clase]) }}>
-    {{ $texto }}@if ($despiece) <span class="opacity-60">v{{ $despiece->version }}</span>@endif
+    <span class="size-1.5 rounded-full bg-current"></span>{{ $texto }}@if ($despiece) <span class="opacity-60">v{{ $despiece->version }}</span>@endif
 </span>

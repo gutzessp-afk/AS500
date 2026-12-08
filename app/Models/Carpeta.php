@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\OlvidaTablero;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -9,6 +10,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 /** Una carpeta de planos (espejo de Drive o de la carpeta local). padre_id NULL = en la raíz. */
 class Carpeta extends Model
 {
+    use OlvidaTablero;
+
     protected $table = 'carpetas';
 
     const CREATED_AT = 'creado_en';

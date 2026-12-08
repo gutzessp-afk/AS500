@@ -1,0 +1,10 @@
+ITEM  DESCRIPCION              MATERIAL           LARGO   ANCHO   ESP.   CANT.
+ 1    CUBIERTA PRUEBA          MDF 18MM           1200    600            1
+ 2    REFUERZO PATA PRUEBA     LAMINA CRS         650     60      18     2
+
+
+
+DESCRIPCIÓN:                            PIEZAS POR MODELO:      MATERIAL:
+9-9-9999-0001_CUBIERTA PRUEBA           1 PIEZA                 VARIOS
+MODELO:                                 CLIENTE:
+9-9-9999-0001                           CLIENTE FICTICIO

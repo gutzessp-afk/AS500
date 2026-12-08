@@ -3,13 +3,13 @@
 
 @php
     $estilos = [
-        'BORRADOR' => 'border-borde text-tenue',
-        'ENVIADA' => 'border-alerta/50 text-alerta',
-        'APROBADA' => 'border-ok/50 text-ok',
-        'RECHAZADA' => 'border-sula/50 text-sula',
+        'BORRADOR' => 'text-tenue',
+        'ENVIADA' => 'text-info',
+        'APROBADA' => 'text-ok',
+        'RECHAZADA' => 'text-peligro',
     ];
 @endphp
 
-<span class="chip {{ $vencida ? 'border-sula/50 text-sula' : ($estilos[$estado] ?? '') }}">
-    {{ $vencida ? 'VENCIDA' : $estado }}
+<span class="chip {{ $vencida ? 'text-peligro' : ($estilos[$estado] ?? '') }}">
+    <span class="size-1.5 rounded-full bg-current"></span>{{ $vencida ? 'Vencida' : ucfirst(mb_strtolower($estado)) }}
 </span>

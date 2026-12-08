@@ -9,7 +9,7 @@
 @if (! $compras)
     <p class="text-tenue">Captura el despiece para ver qué hay que comprar.</p>
 @else
-<div class="overflow-x-auto border border-borde">
+<div class="tarjeta overflow-x-auto">
     <table class="w-full min-w-[1200px] text-left text-sm">
         <thead class="tabla-cabecera">
             <tr>
@@ -59,7 +59,7 @@
                     <td @class(['px-2 py-2 text-right font-mono text-xs', 'text-alerta' => $aprov < 0.7, 'text-tenue' => $aprov >= 0.7])>{{ round($aprov * 100) }}%</td>
                     <td class="px-2 py-2 text-right font-mono text-xs whitespace-nowrap">
                         <span class="font-semibold">{{ $x['presentaciones_comprar'] }}</span> <span class="text-tenue">× {{ $x['presentacion'] }}</span>
-                        @if ((float) $x['sobrante'] > 0) <p class="text-[10px] text-tenue">sobra {{ F::num(round((float) $x['sobrante'], 2)) }} {{ F::unidad($x['unidad']) }}</p> @endif
+                        @if ((float) $x['sobrante'] > 0) <p class="text-xs text-tenue">sobra {{ F::num(round((float) $x['sobrante'], 2)) }} {{ F::unidad($x['unidad']) }}</p> @endif
                     </td>
                     <td class="px-1 py-1">
                         @if ($editable)
@@ -76,9 +76,9 @@
                     <td class="px-2 py-2 text-right font-mono text-xs">{{ F::dinero($x['costo_pedido']) }}</td>
                     <td class="px-2 py-2 whitespace-nowrap">
                         <x-chip-confianza :valor="$x['confianza'] ?: null" />
-                        @if ($x['vencido']) <span class="ml-1 font-mono text-[10px] text-sula">VENCIDO</span> @endif
+                        @if ($x['vencido']) <span class="ml-1 font-mono text-[10px] text-peligro">VENCIDO</span> @endif
                         @if ($editable && in_array($x['material_id'], $conAjuste))
-                            <button class="ml-1 text-xs text-tenue hover:text-sula" title="Quitar ajuste" wire:click="quitarAjuste({{ $x['material_id'] }})">↺</button>
+                            <button class="ml-1 text-xs text-tenue hover:text-peligro" title="Quitar ajuste" wire:click="quitarAjuste({{ $x['material_id'] }})">↺</button>
                         @endif
                     </td>
                 </tr>
@@ -86,7 +86,7 @@
         </tbody>
         <tfoot class="cifras border-t-2 border-borde bg-panel font-mono">
             <tr>
-                <td class="px-3 py-3 text-xs tracking-widest text-tenue uppercase" colspan="9">Total materiales</td>
+                <td class="px-3 py-3 text-xs text-tenue uppercase" colspan="9">Total materiales</td>
                 <td class="px-2 py-3 text-right font-semibold">{{ F::dinero($s['materiales']) }}</td>
                 <td class="px-2 py-3 text-right text-xs">{{ F::dinero((float) $s['materiales'] * $c->cantidad) }}</td>
                 <td></td>
